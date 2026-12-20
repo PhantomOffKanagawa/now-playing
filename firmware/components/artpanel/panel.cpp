@@ -47,6 +47,10 @@ void Panel::secret() {
 void Panel::wipe() { wiped_ = true; log('W', "Erasing Wi-Fi and settings"); board::format(); forget(); restart(); }
 
 void Panel::work(Net net) {
+  // A panel that has never been on Wi-Fi under this firmware (just installed, perhaps over another one that left a saved network behind)
+  // shows how to set it up as soon as its own network opens, as a new panel does, instead of waiting for a network it may never reach.
+  if (net == JOINED && kept_.number("joined") <= 0 && kept_.set("joined", 1)) keptAt_ = board::millis() | 1;
+  if (net == OPEN_LOST && kept_.number("joined") <= 0) net = OPEN_NEW;
   net_ = net;
   if (keptAt_ && board::millis() - keptAt_ > 3000) write_settings();  // once it has been still for a moment, as a slider sends many
   if (wipe_ && !wiped_) wipe();
@@ -102,6 +106,7 @@ void Panel::turn() {
   if (wordsNew_) { fence(); if (wordsIn_[0]) screen_.words(wordsIn_, began); else screen_.stopWords(); fence(); wordsNew_ = false; }
   Scene scene; for (int tries = 0; tries < 8; tries++) { const uint32_t a = seq_; fence(); scene = scene_; fence(); if (!(a & 1) && a == seq_) break; }
   // The picture: a screen about the panel's own network, or what the first core wants, with what passes over it.
+  scene.noWifi = net == OPEN_NEW || net == OPEN_LOST;
   static uint8_t out[BYTES]; const bool screen = show_.screen != HotspotShow::PICTURE; const bool drawn = screen && notify(out);
   if (!drawn) screen_.render(scene, began, out);
   if (drawn && show_.words()) keyHint(out, W, H, board::beside(KEY_BRIGHTER), board::beside(KEY_DARKER), began);

@@ -36,6 +36,7 @@ for (const [name, check] of [
   ['what the screen shows playing, paused, idle, pushed and at night', 'decide'],
   ['settings are kept by name, read back, and erased only after the countdown', 'settings'],
   ['a cover goes from one core to the other, keys come back once, and the settings survive a restart', 'panel'],
+  ['off Wi-Fi without the time the clock says so, and a panel never on Wi-Fi under this firmware shows how to set it up', 'offline'],
   ["Spotify: PKCE, the sign-in's address and state, its answers read in pieces of any size, the token, and when to ask next", 'spotify'],
 ]) it(name, t => {
   if (none) return t.skip(none);

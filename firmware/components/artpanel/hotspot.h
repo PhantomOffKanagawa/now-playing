@@ -119,13 +119,23 @@ template <class G> bool passLines(const G *font, int cols, const char *password,
   if (fits) { int k = 0; for (; k < n; k++) { one[k] = password[k]; one[k + 1] = 0; if (wideOf(font, one) > cols) break; } one[k] = 0; strcpy(two, password + k); fits = wideOf(font, two) <= cols; }
   if (!fits) { strcpy(one, "ON THE"); strcpy(two, "CARD"); } return fits;
 }
-/** The still screen while the panel's own network is open: WI-FI, the name of the network, and the password, on LEDs that are otherwise off.
+/** The still screen while the panel's own network is open: WI-FI, the name of the network (or a long name on two lines), and the password,
+ * on LEDs that are otherwise off.
  * Made for 32 LEDs a side and drawn larger on a panel that has a multiple of that. False when the LEDs are too few: nothing was drawn.
  * aside: the whole screen one LED to the right, when there is room, so that a screen that stays for hours does not wear the same LEDs. */
 template <class G> bool passwordScreen(uint8_t *rgb, int cols, int rows, const G *font, const char *name, const char *one, const char *two, bool aside = false) {
-  const int size = (cols < rows ? cols : rows) / 32, top = (rows - 32 * size) / 2, wide[3] = {wideOf(font, name), wideOf(font, one), wideOf(font, two)}, most = wide[0] > wide[1] ? (wide[0] > wide[2] ? wide[0] : wide[2]) : (wide[1] > wide[2] ? wide[1] : wide[2]);
-  if (size < 1 || most * size > cols) return false;
-  memset(rgb, 0, (size_t) cols * rows * 3); write(rgb, cols, rows, font, "WI-FI", top + 2 * size, size, 70, 95, 130); write(rgb, cols, rows, font, name, top + 9 * size, size, 70, 200, 255);
+  const int size = (cols < rows ? cols : rows) / 32, top = (rows - 32 * size) / 2;
+  if (size < 1) return false;
+  // A name too wide for one line, such as NOW PLAYING, takes two lines in place of the word WI-FI, split at its last space that fits.
+  char first[33] = "WI-FI", second[33]; snprintf(second, sizeof second, "%s", name); bool split = false;
+  if (wideOf(font, name) * size > cols)
+    for (int k = (int) strlen(second) - 1; k > 0; k--)
+      if (second[k] == ' ') { char a[33]; snprintf(a, sizeof a, "%.*s", k, name); if (wideOf(font, a) * size <= cols && wideOf(font, name + k + 1) * size <= cols) { snprintf(first, sizeof first, "%s", a); snprintf(second, sizeof second, "%s", name + k + 1); split = true; break; } }
+  const int wide[4] = {wideOf(font, first), wideOf(font, second), wideOf(font, one), wideOf(font, two)}; int most = 0; for (int w : wide) most = w > most ? w : most;
+  if (most * size > cols) return false;
+  memset(rgb, 0, (size_t) cols * rows * 3);
+  if (split) write(rgb, cols, rows, font, first, top + 2 * size, size, 70, 200, 255); else write(rgb, cols, rows, font, first, top + 2 * size, size, 70, 95, 130);
+  write(rgb, cols, rows, font, second, top + 9 * size, size, 70, 200, 255);
   if (two[0]) { write(rgb, cols, rows, font, one, top + 18 * size, size, 255, 255, 255); write(rgb, cols, rows, font, two, top + 25 * size, size, 255, 255, 255); } else write(rgb, cols, rows, font, one, top + 21 * size, size, 255, 255, 255);
   if (aside && (most + 3) * size <= cols) for (int y = 0; y < rows; y++) { uint8_t *row = rgb + (size_t) y * cols * 3; memmove(row + size * 3, row, (size_t) (cols - size) * 3); memset(row, 0, (size_t) size * 3); }
   return true;

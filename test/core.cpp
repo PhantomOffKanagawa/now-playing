@@ -8,6 +8,7 @@
 #include <vector>
 #include "decode.h"
 #include "media.h"
+#include "board.h"
 #include "panel.h"
 #include "spotify.h"
 #include "stream.h"
@@ -202,6 +203,33 @@ static void panel() {
 }
 
 
+/** Off Wi-Fi and without the time: the clock says so instead of dashes. A panel never on Wi-Fi under this firmware shows how to set it up
+ *  even when it remembers a network of another firmware; once it has been on Wi-Fi, losing it shows the words and the small sign. */
+static bool brightIn(const uint8_t *rgb, int y0, int y1) { for (int y = y0; y <= y1; y++) for (int x = 0; x < W; x++) if (rgb[(y * W + x) * 3] > 150) return true; return false; }
+static void offline() {
+  CHECK(Font::get().width("NO WI-FI") <= W && Font::get().width("PRESS") <= W && Font::get().width("VOL +") <= W);
+  static Screen sc; Scene a; uint8_t on[BYTES], off[BYTES], later[BYTES];
+  sc.render(a, 0, on); sc.render(a, 400, later); CHECK(memcmp(on, later, BYTES) != 0);  // the dots walk while it waits for the time
+  CHECK(!brightIn(on, 0, 9));  // no words on Wi-Fi
+  a.noWifi = true; sc.render(a, 0, off); CHECK(brightIn(off, 5, 9) && memcmp(on, off, BYTES) != 0);
+  a.time.valid = true; a.time.hour = 9; uint8_t timed[BYTES]; sc.render(a, 0, timed); CHECK(memcmp(timed, off, BYTES) != 0);  // with the time it is a clock again
+
+  board::format(); static Host f; f.hotspot("Now Playing", ""); f.start(); f.recall(); host::begin(); f.level(1);
+  const auto frames = [&](Net net, int n) { for (int i = 0; i < n; i++) { f.work(net); host::turn(); host::now += 20; } };
+  frames(OPEN_LOST, 30); CHECK(!strcmp(f.hotspot_now(), "open"));
+  uint8_t fresh[BYTES]; memcpy(fresh, host::picture, BYTES);
+  // The password screen, with the name on two lines: NOW PLAYING is 44 LEDs wide.
+  uint8_t pass[BYTES]; char one[32], two[32]; passLines(Font::get().table(), W, "ABCD-EFGH", one, two);
+  CHECK(passwordScreen(pass, W, H, Font::get().table(), "NOW PLAYING", one, two)); CHECK(!passwordScreen(pass, W, H, Font::get().table(), "AVERYLONGNAMEWITHOUTSPACES", one, two));
+  CHECK(memcmp(fresh, off, BYTES) != 0 && !brightIn(fresh, 0, 0));
+  frames(JOINED, 300); CHECK(f.kept("joined") == 1);
+  frames(OPEN_LOST, 30); uint8_t lost[BYTES]; memcpy(lost, host::picture, BYTES);
+  CHECK(memcmp(fresh, lost, BYTES) != 0);  // the password at first, the clock's words once it has been on Wi-Fi
+  CHECK(brightIn(lost, 5, 9));  // "NO WI-FI"
+  for (const int8_t *d : {(const int8_t *) "\x00\x02", (const int8_t *) "\x02\x01"}) { const uint8_t *p = lost + ((1 + d[1]) * W + W - 4 + d[0]) * 3; CHECK(p[2] == 255); }  // the sign, top right
+  static Host g; g.hotspot("Now Playing", ""); g.start(); CHECK(g.kept("joined") == 1);  // kept over a restart
+}
+
 /** Spotify without Home Assistant (spotify.h): PKCE as RFC 7636 computes it, the sign-in's address and state, Spotify's answers as they
  *  arrive in pieces of any size, and when to ask next. The answers in test/fixtures/spotify have the shape of Spotify's (made-up values). */
 static std::string text(const char *name) { const std::vector<uint8_t> d = file(name); return std::string(d.begin(), d.end()); }
@@ -264,6 +292,6 @@ int main(int argc, char **argv) {
   const std::string c = argv[1];
   if (c == "media") media(); else if (c == "addresses") addresses(); else if (c == "http") http(); else if (c == "window") window();
   else if (c == "decode") decoding(); else if (c == "shrink") shrinking(); else if (c == "decide") deciding(); else if (c == "settings") settings();
-  else if (c == "panel") panel(); else if (c == "spotify") spotify(); else { printf("no check %s\n", argv[1]); return 2; }
+  else if (c == "panel") panel(); else if (c == "spotify") spotify(); else if (c == "offline") offline(); else { printf("no check %s\n", argv[1]); return 2; }
   return failed;
 }

@@ -36,6 +36,9 @@ struct Scene {
   float progress = -1;
   uint8_t clockColor[3] = {255, 255, 255}, barColor[3] = {255, 255, 255};
   Time time;
+  /** The panel is not on Wi-Fi and has opened its own network: a clock without time says so instead of showing dashes. Set by the
+   *  second core from what the first one says about the network (panel.cpp), not by decide(). */
+  bool noWifi = false;
   /** How long a crossfade takes, in ms; 0: none. */
   uint16_t fade = 800;
 };
@@ -101,8 +104,8 @@ class Screen {
       default: memset(out, 0, BYTES);
     }
     if (scene.level < 1) dim(out, scene.level);
-    if (scene.base == Base::CLOCK) clock(out, scene.face, scene, false);
-    else if (scene.clockOver && !(words_[0] && (scene.overFace == Face::CORNER || scene.overFace == Face::BAR))) clock(out, scene.overFace, scene, true);  // the words take the bottom while they pass
+    if (scene.base == Base::CLOCK) clock(out, scene.face, scene, false, now);
+    else if (scene.clockOver && !(words_[0] && (scene.overFace == Face::CORNER || scene.overFace == Face::BAR))) clock(out, scene.overFace, scene, true, now);  // the words take the bottom while they pass
     if (scene.progress >= 0) bar(out, scene.progress, scene.barColor);
     // The crossfade, in linear light: from what was shown when the change came to what is drawn now.
     if (fading_ && scene.fade && now - fadeAt_ < scene.fade) {
@@ -133,9 +136,9 @@ class Screen {
   static void hhmm(const Time &t, bool h24, char *out, size_t room) { const int h = h24 ? t.hour : (t.hour + 11) % 12 + 1; snprintf(out, room, "%d:%02d", h % 100, t.minute % 100); }
 
   /** A clock face. over: on top of a picture, so it gets a dark plate behind it. */
-  static void clock(uint8_t *rgb, Face face, const Scene &s, bool over) {
+  static void clock(uint8_t *rgb, Face face, const Scene &s, bool over, uint32_t now = 0) {
     const Time &t = s.time; const uint8_t *c = s.clockColor; char hm[8];
-    if (!t.valid) { if (!over) { static const uint8_t GREY[3] = {90, 90, 90}; centered(rgb, "--:--", 13, GREY); } return; }
+    if (!t.valid) { if (!over) noTime(rgb, s.noWifi, now); return; }
     hhmm(t, s.hours24, hm, sizeof hm);
     switch (face) {
       case Face::CORNER: { const int w = Font::get().width(hm), x = W - w - 1, y = H - 6; shade(rgb, x - 1, y - 1, w + 2, 7, .25f); text(rgb, hm, x, y, c); break; }
@@ -143,6 +146,18 @@ class Screen {
       case Face::ANALOG: analog(rgb, t, c, over); break;
       default: large(rgb, t, s.hours24, c, over);
     }
+  }
+  /** The clock before it knows the time. Off Wi-Fi it says so, and which key shows how to set it up (the words at the bottom, panel.cpp,
+   *  say the rest). On Wi-Fi it is waiting for the time from the internet or from Home Assistant: dashes, and three dots that walk. */
+  static void noTime(uint8_t *rgb, bool noWifi, uint32_t now) {
+    if (noWifi) {
+      static const uint8_t SOFT[3] = {210, 210, 210}, KEY[3] = {120, 180, 255};
+      centered(rgb, "NO WI-FI", 5, SOFT); centered(rgb, "PRESS", 12, KEY); centered(rgb, "VOL +", 19, KEY);
+      return;
+    }
+    static const uint8_t GREY[3] = {70, 70, 70}, LIT[3] = {160, 160, 160};
+    centered(rgb, "--:--", 11, GREY);
+    const int lit = (int) (now / 400 % 3); for (int i = 0; i < 3; i++) dot(rgb, 13 + i * 3, 19, i == lit ? LIT : GREY);
   }
   /** Large digits, and the day under them. */
   static void large(uint8_t *rgb, const Time &t, bool h24, const uint8_t c[3], bool over) {
