@@ -1,111 +1,123 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-version="{{version}}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Set up a Now Playing panel: install, Wi-Fi, settings, Spotify and Home Assistant.">
-<meta name="theme-color" content="#0d0e12">
-<title>Now Playing: setup</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>{{t:install.title}}</title>
+<meta name="description" content="{{ta:install.description}}">
+{{head}}
 <link rel="stylesheet" href="styles.css">
-<link rel="manifest" href="manifest.webmanifest">
 </head>
-<body>
-<main>
-<header class="top">
-  <div class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  <div><h1>Now Playing</h1><p>The cover of what plays, on a 32×32 LED panel. Setup, step by step. Version {{version}}.</p></div>
-</header>
-<nav class="steps" aria-label="Steps">
-  <a href="#install">1. Install</a><a href="#wifi">2. Wi-Fi</a><a href="#spotify">3. Spotify</a><a href="#ha">or Home Assistant</a><a href="#settings">Settings</a><a href="#log">Log</a>
-</nav>
-<p class="warn" id="noserial" hidden>This browser cannot talk to the panel over USB. Wi-Fi, settings and the log here need Chrome or Edge on a computer.
-Installing works everywhere, and the panel also sets up on its own: see step 2.</p>
+<body class="page">
+<header class="bar"><a class="mark" href="./">{{mark}}<span>{{t:name}}</span></a><nav><a class="pill" href="#connect-step">USB</a><a class="pill" href="#spotify">Spotify</a></nav></header>
+<main class="guide">
+  <h1>{{t:install.heading}}</h1>
+  <p class="intro">{{t:install.intro}}</p>
+  <p class="warn" id="noserial" hidden>{{t:usb.unsupported}}</p>
+  <div class="boards"><div class="board-card" aria-current="true"><b>{{t:board.name}}</b><small>{{t:board.about}}</small></div></div>
 
-<section class="card" id="install">
-  <h2>1. Install the firmware</h2>
-  <ol>
-    <li><a class="button" href="{{download}}" download>Download the firmware (.uf2)</a>
-      <span class="note">The newest release. The project is private: if the link shows a sign-in page, sign in to <a href="{{releases}}">its releases</a> and download
-      <code>now-playing-cosmic-unicorn.uf2</code> there, or use a file you were given.</span></li>
-    <li>Unplug the panel. Hold the <b>BOOTSEL</b> button on the back of the Cosmic Unicorn (on the Pico W, beside the USB socket), plug the USB
-      cable in, then let go. A drive called <code>RPI-RP2</code> appears on the computer.</li>
-    <li>Copy the <code>.uf2</code> file onto that drive. The drive disappears by itself and the panel starts: the firmware is in.</li>
-  </ol>
-  <h3>Or let this page copy it</h3>
-  <p class="note">Choose the file you downloaded, then the <code>RPI-RP2</code> drive (Chrome and Edge on a computer). The page checks that the file is firmware for this chip first.</p>
-  <div class="row"><button class="quiet" id="pick">Choose the .uf2 file</button><button id="copy" disabled>Copy it to RPI-RP2</button></div>
-  <p class="say" id="installsay" role="status"></p>
-  <p class="note">A panel that runs Now Playing already updates itself from its own page or from Home Assistant; it does not need this step again.</p>
-</section>
+  <div class="step" data-n="01"><div>
+    <h3>{{t:step.download.title}}</h3>
+    <p><a class="download" href="{{download}}" download>{{t:install.download}}</a></p>
+    {{tp:step.download.text}}
+    <p class="note">{{t:install.private}}</p>
+    {{fig.download}}
+  </div></div>
 
-<section class="card" id="wifi">
-  <h2>2. Wi-Fi</h2>
-  <p>Two ways, whichever is easier:</p>
-  <h3>Over the USB cable, from here</h3>
-  <p class="note">The panel is plugged in and has started. Your browser asks which port: choose the one of the panel (a Pico, often “Board CDC” or “ttyACM”).</p>
-  <label><span>Name of your Wi-Fi (2.4 GHz)</span><input id="ssid" autocomplete="off" maxlength="32"></label>
-  <label><span>Password</span><input id="password" type="password" autocomplete="off" maxlength="63"></label>
-  <div class="row"><button id="join">Send to the panel</button></div>
-  <p class="say" id="wifisay" role="status"></p>
-  <h3>Or without a computer</h3>
-  <p>A panel without Wi-Fi opens its own network, <code>Now Playing</code>, and scrolls its name. Join it with a phone; a page opens (or go to
-    <code>http://192.168.4.1</code>), choose your Wi-Fi there and enter its password. The panel then shows its new address.</p>
-</section>
+  <div class="step" data-n="02"><div>
+    <h3>{{t:step.bootsel.title}}</h3>
+    {{tp:step.bootsel.text}}
+    {{fig.bootsel}}
+  </div></div>
 
-<section class="card" id="spotify">
-  <h2>3. Spotify, straight from the panel</h2>
-  <p>The panel can ask Spotify itself what plays, with no Home Assistant at all. Spotify wants every such device to have an “app” of its
-    owner's. Making one takes five minutes:</p>
-  <ol>
-    <li>Open <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify's developer dashboard</a> and sign in.
-      The account that makes the app needs <b>Spotify Premium</b> (Spotify's rule since February 2026).</li>
-    <li><b>Create app</b>. Any name and description, such as “Now Playing panel”. Tick <b>Web API</b>.</li>
-    <li>Under <b>Redirect URIs</b>, add exactly this address, and save:
-      <div class="copy"><code id="redirect">{{callback}}</code><button class="quiet" data-copy="redirect">Copy</button></div></li>
-    <li>Open the app's <b>Settings</b> and copy its <b>Client ID</b> (32 letters and digits). There is also a client secret: the panel does
-      not need it, keep it to yourself.</li>
-    <li>Only for other people's accounts: add each person's name and Spotify e-mail under <b>User Management</b> (up to five). Your own account works without this.</li>
-  </ol>
-  <h3>Then give the panel the client ID</h3>
-  <label><span>Client ID</span><input id="client" autocomplete="off" maxlength="32" placeholder="32 letters and digits"></label>
-  <label><span>Show covers from</span><select id="source"><option value="Spotify">Spotify</option><option value="both">Spotify when it plays, else Home Assistant</option><option value="Home Assistant">Home Assistant only</option></select></label>
-  <div class="row"><button id="sendspotify">Send over USB</button></div>
-  <p class="say" id="spotifysay" role="status"></p>
-  <p>Then sign in on the panel's own page: <span id="panellink">open <code>http://&lt;the panel's address&gt;/spotify</code> in a browser in the same network</span>, and press
-    <b>Sign in with Spotify</b>. No cable? Enter the client ID on that page as well (and the redirect address above, if the panel does not show it).</p>
-  <p class="note">After you allow it, Spotify sends you to this site's <a href="callback/">callback page</a>, which sends you straight back to the panel in your
-    home network. The panel keeps its sign-in to itself: it never leaves the panel, not even to Home Assistant. <b>Forget Spotify</b> on its page removes it.</p>
-  <p class="note">Playing, pausing, skipping and the volume from the panel's keys need Premium on the account that listens; without it the panel shows “NEEDS PREMIUM”.</p>
-</section>
+  <div class="step" data-n="03"><div>
+    <h3>{{t:step.drag.title}}</h3>
+    {{tp:step.drag.text}}
+    {{fig.drive}}
+    <div class="usb">
+      <p class="note">{{t:step.drag.page}}</p>
+      <div class="usb-row"><button type="button" class="btn ghost" id="pick">{{t:copy.pick}}</button><button type="button" class="btn" id="copy" disabled>{{t:copy.go}}</button></div>
+      <p class="say" id="copysay" role="status"></p>
+    </div>
+  </div></div>
 
-<section class="card" id="ha">
-  <h2>Or: Home Assistant</h2>
-  <ol>
-    <li>Home Assistant finds the panel by itself (Settings → Devices &amp; services → <b>Discovered</b>: ESPHome “Now Playing”). Add it.</li>
-    <li>On the device page, write the media player to follow into <b>Media player</b>, such as <code>media_player.living_room</code>.</li>
-    <li>Write how the panel reaches Home Assistant into <b>Home Assistant address</b>, such as <code>http://192.168.1.10:8123</code>: covers come from there.</li>
-    <li>In ESPHome's integration options, allow the device to perform Home Assistant actions, so that its keys can play, pause and skip.</li>
-  </ol>
-  <p class="note">Both at once: set <b>Source</b> to <i>both</i>, and the panel shows Spotify while it plays and Home Assistant's player otherwise.</p>
-</section>
+  <div class="step" data-n="04" id="connect-step"><div>
+    <h3>{{t:step.connect.title}}</h3>
+    {{tp:step.connect.text}}
+    <div class="usb">
+      <div class="usb-row"><button type="button" class="btn" id="connect">{{t:usb.connect}}</button><button type="button" class="btn ghost" id="logopen">{{t:log.show}}</button></div>
+      <p class="say" id="usbsay" role="status"></p>
+      <dl class="status" id="status" hidden></dl>
+      <section class="log" id="log" hidden aria-label="{{ta:log.label}}"><div class="log-bar"><span class="log-state" id="logstate" role="status">{{t:log.idle}}</span><span class="log-tools"><button type="button" data-do="pause">{{t:log.pause}}</button><button type="button" data-do="clear">{{t:log.clear}}</button><button type="button" data-do="copy">{{t:log.copy}}</button><button type="button" data-do="save">{{t:log.save}}</button><button type="button" data-do="close">{{t:log.close}}</button></span></div><pre class="log-lines" id="loglines" tabindex="0"></pre></section>
+      <p class="note">{{t:log.never}} {{t:usb.linux}}</p>
+    </div>
+  </div></div>
 
-<section class="card" id="settings">
-  <h2>Every setting over USB</h2>
-  <p class="note">The same settings as on the panel's page and in Home Assistant, also on a panel that has no Wi-Fi yet.</p>
-  <div class="row"><button class="settings-open">Connect</button><button class="quiet settings-again" hidden>Read again</button></div>
-  <p class="say settings-state" role="status"></p>
-  <div class="settings-list"></div>
-</section>
+  <div class="step" data-n="05" id="wifi-step"><div>
+    <h3>{{t:step.wifi.title}}</h3>
+    {{tp:step.wifi.text}}
+    {{fig.wifi}}
+    <h4>{{t:step.wifi.usb}}</h4>
+    <form class="usb" id="wifi" autocomplete="off">
+      <label><span>{{t:wifi.ssid}}</span><input id="ssid" maxlength="32" autocomplete="off"></label>
+      <label><span>{{t:wifi.password}}</span><input id="password" type="password" maxlength="63" autocomplete="off"></label>
+      <div class="usb-row"><button class="btn" id="join">{{t:wifi.send}}</button></div>
+      <p class="say" id="wifisay" role="status"></p>
+      <p class="note">{{t:wifi.note}}</p>
+    </form>
+    <h4>{{t:step.wifi.phone}}</h4>
+    {{tp:hotspot.opens}}{{tp:hotspot.keys}}{{tp:hotspot.page}}{{tp:hotspot.off}}
+  </div></div>
 
-<section class="card" id="log">
-  <h2>Log</h2>
-  <p class="note">What the panel writes while it runs: useful when something does not work. It never contains passwords or tokens.</p>
-  <div class="row"><button id="logopen">Show the log</button><button class="quiet" id="logclear">Clear</button><button class="quiet" id="logsave">Save as a file</button></div>
-  <pre class="log" id="logtext" aria-live="off"></pre>
-</section>
+  <div class="step" data-n="06" id="spotify"><div>
+    <h3>{{t:step.spotify.title}}</h3>
+    {{tp:step.spotify.text}}
+    <ol class="list">
+      <li>{{t:spotify.s1}}</li>
+      <li>{{t:spotify.s2}}</li>
+      <li>{{t:spotify.s3}}<div class="copy"><code id="redirect">{{callback}}</code><button type="button" class="btn ghost" data-copy="redirect">{{t:spotify.copy}}</button></div></li>
+      <li>{{t:spotify.s4}}</li>
+      <li>{{t:spotify.s5}}</li>
+    </ol>
+    <p>{{t:spotify.give}}</p>
+    <form class="usb" id="spotify-form" autocomplete="off">
+      <label><span>{{t:spotify.client}}</span><input id="client" maxlength="32" autocomplete="off" spellcheck="false"></label>
+      <label><span>{{t:spotify.source}}</span><select id="source"><option value="Spotify">{{t:source.spotify}}</option><option value="both">{{t:source.both}}</option><option value="Home Assistant">{{t:source.ha}}</option></select></label>
+      <div class="usb-row"><button class="btn" id="sendspotify">{{t:spotify.send}}</button></div>
+      <p class="say" id="spotifysay" role="status"></p>
+    </form>
+    <p>{{signin}}</p>
+    {{tp:spotify.after}}
+    <p class="note">{{t:spotify.premium}}</p>
+  </div></div>
 
-<footer>Now Playing {{version}} · <a href="{{repository}}">source</a> · MIT license. Not affiliated with Spotify; Spotify is a trademark of Spotify AB.</footer>
+  <div class="step" data-n="07" id="ha"><div>
+    <h3>{{t:step.ha.title}}</h3>
+    <ol class="list"><li>{{t:ha.s1}}</li><li>{{t:ha.s2}}</li><li>{{t:ha.s3}}</li><li>{{t:ha.s4}}</li></ol>
+    {{tp:ha.both}}
+  </div></div>
+
+  <div class="step" data-n="08" id="settings-step"><div>
+    <h3>{{t:step.settings.title}}</h3>
+    {{tp:step.settings.text}}
+    <div class="usb settings" id="settings"><div class="usb-row"><button type="button" class="btn settings-open">{{t:set.open}}</button><button type="button" class="btn ghost settings-again" hidden>{{t:set.again}}</button></div><p class="settings-state note" role="status">{{t:set.first}}</p><div class="settings-list"></div></div>
+  </div></div>
+
+  <div class="step" data-n="··"><div>
+    <h3>{{t:keys.title}}</h3>
+    <dl class="keys"><dt>A</dt><dd>{{t:keys.a}}</dd><dt>B</dt><dd>{{t:keys.b}}</dd><dt>C</dt><dd>{{t:keys.c}}</dd><dt>D</dt><dd>{{t:keys.d}}</dd><dt>{{t:keys.sleep.name}}</dt><dd>{{t:keys.sleep}}</dd><dt>{{t:keys.vol.name}}</dt><dd>{{t:keys.vol}}</dd><dt>{{t:keys.bright.name}}</dt><dd>{{t:keys.bright}}</dd></dl>
+    {{tp:keys.erase}}{{tp:keys.events}}
+  </div></div>
+
+  <footer>
+    <p>{{t:foot.source}}</p>
+    <p>{{t:foot.improv}}</p>
+    <p class="quiet">{{t:foot.trademark}}</p>
+  </footer>
 </main>
+{{text}}
 <script type="module" src="app.js"></script>
+{{tail}}
 </body>
 </html>

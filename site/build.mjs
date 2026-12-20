@@ -1,5 +1,6 @@
 // Builds the setup site from site/src into site/dist: plain files, no dependencies. The page's own address is a build option, because
-// it is the redirect URI that every owner registers in their Spotify app (its callback/ page).
+// it is the redirect URI that every owner registers in their Spotify app (its callback/ page). Every word comes from site/text.md
+// (text.mjs), which is checked first: a build with a missing or unused text stops and says which.
 //
 //   npm run site                                   build for http://localhost:8125/ (only for trying it out)
 //   npm run site -- --address https://example.com/now-playing/    build for where it will be served (https, ending in /)
@@ -10,6 +11,9 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statS
 import { extname, join, normalize, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { FILE, FORGEJO, LATEST, REPOSITORY, root, version } from '../scripts/project.mjs';
+import { check, forBrowser, place, th } from './text.mjs';
+import { head, icons, manifest, markSvg, tail, worker } from './pwa.mjs';
+import { BOOTSEL, DOWNLOAD, DRIVE, WIFI } from './figures.mjs';
 
 export const SRC = join(root, 'site/src'), DIST = join(root, 'site/dist');
 const TEXT = new Set(['.html', '.js', '.css', '.webmanifest', '.json']);
@@ -20,29 +24,32 @@ export function values({ address = 'http://localhost:8125/', downloads = LATEST 
   if (!/^https:\/\/[^\s"'<>]+\/$/.test(downloads)) throw new Error('--downloads wants an https address ending in /');
   return { address, callback: address + 'callback/', download: downloads + FILE + '.uf2', releases: `${FORGEJO}/${REPOSITORY}/releases`, repository: `${FORGEJO}/${REPOSITORY}`, version: version() };
 }
-export function fill(text, v) { return text.replace(/\{\{(\w+)\}\}/g, (all, k) => { if (!(k in v)) throw new Error('no value for ' + all); return v[k]; }); }
+export function fill(text, v) { return text.replace(/\{\{(\w+(?:\.\w+)?)\}\}/g, (all, k) => { if (!(k in v)) throw new Error('no value for ' + all); return v[k]; }); }
+/** The texts that the browser's scripts use, as a script that sets globalThis.NP_TEXT; < is escaped so that no text can end the script. */
+const textScript = (doc, used) => `<script>globalThis.NP_TEXT=${JSON.stringify(forBrowser(doc, used)).replace(/</g, '\\u003c')}</script>`;
 
 /** Every file under a folder, as paths relative to it. */
 function files(dir, base = dir) { return readdirSync(dir).flatMap(f => { const p = join(dir, f); return statSync(p).isDirectory() ? files(p, base) : [relative(base, p)]; }); }
 
 export function build(options = {}, to = DIST) {
+  const { errors, doc, used } = check(); if (errors.length) throw new Error('site/text.md:\n  ' + errors.join('\n  '));
   const v = values(options); rmSync(to, { recursive: true, force: true }); mkdirSync(to, { recursive: true });
-  const all = files(SRC);
+  const all = files(SRC), file = FILE + '.uf2', words = { version: v.version, file, releases: v.releases, repository: v.repository, callback: v.callback };
+  const where = { html: `<span class="panel-page">${th('spotify.where')}</span>` };  // a link to the panel's page once the panel says where it is
+  const fig = { 'fig.download': DOWNLOAD(), 'fig.bootsel': BOOTSEL(), 'fig.drive': DRIVE(), 'fig.wifi': WIFI() };
   for (const f of all) {
-    const out = join(to, f); mkdirSync(join(out, '..'), { recursive: true });
-    if (TEXT.has(extname(f))) writeFileSync(out, fill(readFileSync(join(SRC, f), 'utf8'), v)); else cpSync(join(SRC, f), out);
+    const out = join(to, f), up = f.includes('/') ? '../' : ''; mkdirSync(join(out, '..'), { recursive: true });
+    if (!TEXT.has(extname(f))) { cpSync(join(SRC, f), out); continue; }
+    let text = readFileSync(join(SRC, f), 'utf8');
+    if (f.endsWith('.html')) {
+      text = place(fill(text, { ...v, ...fig, head: head(up), tail: f.startsWith('callback/') ? '' : tail(up), mark: markSvg(26), text: textScript(doc, used), signin: th('spotify.signin', { page: where }) }), words);
+    } else text = fill(text, v);
+    writeFileSync(out, text);
   }
-  // Installable as an app: a manifest, and a worker that keeps the page for when the network is gone (the newest copy first).
-  writeFileSync(join(to, 'manifest.webmanifest'), JSON.stringify({ name: 'Now Playing setup', short_name: 'Now Playing', start_url: './', scope: './', display: 'standalone', background_color: '#0d0e12', theme_color: '#0d0e12', icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' }] }, null, 2));
-  writeFileSync(join(to, 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#000"/><rect x="6" y="6" width="20" height="20" rx="2" fill="#f2b544"/><rect x="11" y="11" width="10" height="10" fill="#e0566f"/></svg>\n');
-  const cached = ['./', ...all.filter(f => !f.startsWith('callback/')), 'manifest.webmanifest', 'icon.svg'].map(f => f.replace(/\\/g, '/'));
-  writeFileSync(join(to, 'sw.js'), `// Keeps the setup page for when the network is gone. The callback page is never kept: it must always be the newest.
-const NAME = 'now-playing-${v.version}', FILES = ${JSON.stringify(cached)};
-self.addEventListener('install', e => e.waitUntil(caches.open(NAME).then(c => c.addAll(FILES))));
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== NAME).map(n => caches.delete(n))))));
-self.addEventListener('fetch', e => { const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.includes('/callback/')) return;
-  e.respondWith(fetch(e.request).then(r => { const copy = r.clone(); caches.open(NAME).then(c => c.put(e.request, copy)); return r; }).catch(() => caches.match(e.request))); });
-`);
+  for (const [f, bytes] of Object.entries(icons())) { mkdirSync(join(to, f, '..'), { recursive: true }); writeFileSync(join(to, f), bytes); }
+  writeFileSync(join(to, 'manifest.webmanifest'), manifest());
+  const cached = ['./', ...files(to).filter(f => !f.startsWith('callback/') && f !== 'index.html')].map(f => f.replace(/\\/g, '/'));
+  writeFileSync(join(to, 'sw.js'), worker(v.version, cached));
   return { to, files: files(to), values: v };
 }
 

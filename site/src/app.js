@@ -1,31 +1,39 @@
-// The setup page: copying the firmware to the panel's drive, Wi-Fi through Improv, every setting through NP1, Spotify's client ID, and
-// the log. One USB link (link.js) serves them all.
+// The setup page: copying the firmware to the panel's drive, one USB connection (link.js) for the panel's status, Wi-Fi (Improv), every
+// setting (NP1) and the log, and Spotify's client ID. Every word is in site/text.md (src/text.js).
 import { Link, colors } from './link.js';
 import { Panel } from './panel.js';
 import { joinWifi } from './improv.js';
 import { uf2Problem } from './uf2.js';
+import { STATUS_IDS, statusRows } from './status.js';
+import { settingsPanel } from './settings.js';
+import { t, th } from './text.js';
+// texts: uf2.small uf2.partial uf2.not uf2.chip wifi.err.invalid wifi.err.unknown wifi.err.join wifi.err.other wifi.err.timeout
 
 const $ = id => document.getElementById(id);
+const SITE = document.documentElement.dataset.version || '', MOST = 2000;
 const link = new Link(), panel = link.supported ? new Panel(link) : null;
+globalThis.nowPlayingLink = link;  // for checks of the page with a stand-in port in place of navigator.serial
 if (!link.supported) $('noserial').hidden = false;
-const usb = async () => { if (!link.supported) throw new Error('This browser has no USB serial: use Chrome or Edge on a computer.'); await link.connect(); };
-const portError = e => e.name === 'NotFoundError' ? 'No port was chosen.' : e.message;
+const say = (id, text, cls = '') => { const e = $(id); e.textContent = text; e.className = 'say ' + cls; };
+const portError = e => e.name === 'NotFoundError' ? t('port.none') : t('port.fail', { error: e.message });
+/** Opens the cable when it is not open; the first time the browser asks which port. */
+async function connect() { if (!link.supported) throw new Error(t('usb.unsupported')); try { await link.connect(); } catch (e) { throw new Error(portError(e)); } }
 
 // ---- Copy buttons
 for (const b of document.querySelectorAll('[data-copy]')) b.addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText($(b.dataset.copy).textContent); b.textContent = 'Copied'; } catch { b.textContent = 'Select it and copy'; }
-  setTimeout(() => { b.textContent = 'Copy'; }, 2000);
+  try { await navigator.clipboard.writeText($(b.dataset.copy).textContent.trim()); b.textContent = t('spotify.copied'); } catch { getSelection().selectAllChildren($(b.dataset.copy)); }
+  setTimeout(() => { b.textContent = t('spotify.copy'); }, 2000);
 });
 
-// ---- Install: the chosen file onto the RPI-RP2 drive
-let firmware = null; const isay = (t, cls = '') => { $('installsay').textContent = t; $('installsay').className = 'say ' + cls; };
+// ---- 3. The chosen file onto the RPI-RP2 drive
+let firmware = null; const canWrite = 'showDirectoryPicker' in window;
 $('pick').addEventListener('click', () => {
   const i = document.createElement('input'); i.type = 'file'; i.accept = '.uf2';
   i.addEventListener('change', async () => {
     const f = i.files[0]; if (!f) return; const bytes = new Uint8Array(await f.arrayBuffer()), problem = uf2Problem(bytes);
-    if (problem) { firmware = null; $('copy').disabled = true; return isay(problem, 'no'); }
-    firmware = { name: f.name.replace(/[^\w.-]/g, '_'), bytes }; $('copy').disabled = !('showDirectoryPicker' in window);
-    isay(`${f.name}: firmware for the RP2040, ${Math.round(bytes.length / 1024)} KB.` + ('showDirectoryPicker' in window ? ' Now copy it to the RPI-RP2 drive.' : ' This browser cannot write to a drive: copy the file onto RPI-RP2 yourself.'), 'ok');
+    if (problem) { firmware = null; $('copy').disabled = true; return say('copysay', t(problem), 'no'); }
+    firmware = { name: f.name.replace(/[^\w.-]/g, '_'), bytes }; $('copy').disabled = !canWrite;
+    say('copysay', canWrite ? t('copy.ok', { name: f.name, kb: Math.round(bytes.length / 1024) }) : t('copy.nowrite', { name: f.name, kb: Math.round(bytes.length / 1024) }), 'ok');
   });
   i.click();
 });
@@ -33,112 +41,107 @@ $('copy').addEventListener('click', async () => {
   try {
     const dir = await window.showDirectoryPicker({ mode: 'readwrite' }); let info = '';
     try { info = await (await (await dir.getFileHandle('INFO_UF2.TXT')).getFile()).text(); } catch {}
-    if (!/RP2040|RPI-RP2/.test(info) && !confirm('This does not look like the RPI-RP2 drive (it has no INFO_UF2.TXT of the RP2040). Copy anyway?')) return;
-    isay('Copying…');
+    if (!/RP2040|RPI-RP2/.test(info) && !confirm(t('copy.notdrive'))) return;
+    say('copysay', t('copy.busy'));
     const w = await (await dir.getFileHandle(firmware.name, { create: true })).createWritable(); await w.write(firmware.bytes);
     try { await w.close(); } catch { /* the drive goes away as soon as the chip has the whole file */ }
-    isay('Copied. The drive disappears and the panel starts with the new firmware.', 'ok');
-  } catch (e) { if (e.name !== 'AbortError') isay('Could not copy: ' + e.message, 'no'); }
+    say('copysay', t('copy.done'), 'ok');
+  } catch (e) { if (e.name !== 'AbortError') say('copysay', t('copy.fail', { error: e.message }), 'no'); }
 });
 
-// ---- Wi-Fi through Improv
-$('join').addEventListener('click', async () => {
-  const say = (t, cls = '') => { $('wifisay').textContent = t; $('wifisay').className = 'say ' + cls; };
-  const ssid = $('ssid').value.trim(); if (!ssid) return say('Enter the name of the Wi-Fi.', 'no');
+// ---- 4. The connection and what the panel says about itself
+let statusTimer = 0;
+function showAddress(a) {
+  const address = a.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  for (const e of document.querySelectorAll('.panel-page')) { const l = document.createElement('a'); l.href = `http://${address}/spotify`; l.target = '_blank'; l.rel = 'noopener'; l.textContent = l.href; e.replaceChildren(l); }
+}
+const newTab = (href, text) => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; };
+function drawStatus(rows) {
+  const dl = $('status'); dl.textContent = '';
+  for (const r of rows) {
+    const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = t(r.key);
+    const v = r.value.key ? t(r.value.key, r.value.vars) : r.value.text;
+    if (r.link) dd.append(newTab(r.link, v), ' · ', newTab(r.link + 'spotify', t('status.page'))); else dd.textContent = v;
+    if (r.tag) { const s = document.createElement('span'); s.className = 'tag'; s.textContent = t(r.tag.key); dd.append(' ', s); }
+    if (r.note) { const p = document.createElement('p'); p.className = 'newer'; p.innerHTML = th(r.note.key, r.note.vars); dd.append(p); }
+    dl.append(dt, dd);
+  }
+  dl.hidden = !rows.length;
+}
+async function readStatus() {
+  try {
+    const hello = await panel.hello(), things = {};
+    for (const id of Object.values(STATUS_IDS)) { try { const x = await panel.get(id); if (x) things[id] = x.value; } catch { /* an older panel may lack it */ } }
+    drawStatus(statusRows(hello, things, SITE)); say('usbsay', ''); if (hello.address) showAddress(hello.address);
+  } catch (e) { say('usbsay', e.message === 'no answer' ? t('status.noanswer') : portError(e), 'no'); }
+}
+$('connect').addEventListener('click', async () => {
+  if (link.open) { await link.disconnect(); return; }
+  try { await connect(); say('usbsay', t('status.asking')); await readStatus(); clearInterval(statusTimer); statusTimer = setInterval(() => { if (link.open && !document.hidden) readStatus(); }, 15000); }
+  catch (e) { say('usbsay', e.message, 'no'); }
+});
+let settings = null;
+link.onState(s => {
+  $('connect').textContent = s === 'open' ? t('usb.disconnect') : t('usb.connect');
+  document.body.classList.toggle('connected', s === 'open');
+  if (s !== 'open') { clearInterval(statusTimer); say('usbsay', s === 'lost' ? t('status.lost') : t('status.idle'), s === 'lost' ? 'no' : ''); }
+  if (s === 'lost') settings?.lost();
+  $('logstate').textContent = s === 'open' ? t('log.open') : s === 'lost' ? t('log.lost') : t('log.idle'); $('log').classList.toggle('on', s === 'open');
+});
+
+// ---- 5. Wi-Fi through Improv
+$('wifi').addEventListener('submit', async e => {
+  e.preventDefault();
+  const ssid = $('ssid').value.trim(); if (!ssid) return say('wifisay', t('wifi.empty'), 'no');
   $('join').disabled = true;
   try {
-    await usb(); say('Sending…');
-    const page = await joinWifi(link, ssid, $('password').value, { said: s => say(s === 'connecting' ? 'The panel is joining the network…' : 'The panel is ' + s + '.') });
-    $('password').value = ''; say('The panel joined the network' + (page ? ': its page is ' + page : '.'), 'ok'); if (page) showPanel(page);
-  } catch (e) { say(portError(e), 'no'); } finally { $('join').disabled = false; }
+    await connect(); say('wifisay', t('wifi.sending'));
+    const page = await joinWifi(link, ssid, $('password').value, { said: s => say('wifisay', s === 'connecting' ? t('wifi.connecting') : t('wifi.ready')) });
+    $('password').value = '';
+    say('wifisay', page ? t('wifi.done', { page }) : t('wifi.donenoaddr'), 'ok'); if (page) showAddress(page);
+    if (panel) setTimeout(readStatus, 3000);
+  } catch (err) { say('wifisay', err.key ? t(err.key) : err.message, 'no'); } finally { $('join').disabled = false; }
 });
 
-/** Where the panel's own page is, once known (from Improv or from hello). */
-function showPanel(address) {
-  const base = /^https?:\/\//.test(address) ? address.replace(/\/$/, '') : 'http://' + address; const a = document.createElement('a');
-  a.href = base + '/spotify'; a.textContent = base + '/spotify'; a.target = '_blank'; $('panellink').textContent = 'open '; $('panellink').append(a);
-}
-
-// ---- Spotify: the client ID, the redirect address and the source over USB
-$('sendspotify').addEventListener('click', async () => {
-  const say = (t, cls = '') => { $('spotifysay').textContent = t; $('spotifysay').className = 'say ' + cls; };
-  const client = $('client').value.trim(); if (!/^[0-9a-f]{32}$/i.test(client)) return say('A client ID is 32 letters and digits: copy it from the app\'s settings.', 'no');
+// ---- 6. Spotify: the client ID, the redirect URI and the source over USB
+$('spotify-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const client = $('client').value.trim(); if (!/^[0-9a-f]{32}$/i.test(client)) return say('spotifysay', t('spotify.bad'), 'no');
   try {
-    await usb(); say('Sending…');
+    await connect(); say('spotifysay', t('spotify.sending'));
     const hello = await panel.hello();
     await panel.set('spotify_client_id', client); await panel.set('spotify_redirect_uri', $('redirect').textContent.trim()); await panel.set('source', $('source').value);
-    say('The panel has it. Now sign in on its page.', 'ok'); if (hello.address) showPanel(hello.address);
-    else say('The panel has it, but no Wi-Fi yet: do step 2 first, then sign in on its page.', 'ok');
-  } catch (e) { say(e.message === 'no answer' ? 'The panel does not answer: is it running Now Playing 0.2 or newer?' : portError(e), 'no'); }
+    if (hello.address) { showAddress(hello.address); say('spotifysay', t('spotify.sent'), 'ok'); } else say('spotifysay', t('spotify.nowifi'), 'ok');
+  } catch (err) { say('spotifysay', err.message === 'no answer' ? t('status.noanswer') : err.message, 'no'); }
 });
 
-// ---- Every setting
-(function settings(box) {
-  const go = box.querySelector('.settings-open'), state = box.querySelector('.settings-state'), list = box.querySelector('.settings-list'), again = box.querySelector('.settings-again');
-  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-  const unit = x => x.unit ? ' ' + x.unit : '';
-  const shown = x => x.kind === 'number' ? `${x.value}${unit(x)}` : x.kind === 'sensor' ? (x.value == null ? '—' : `${x.value}${unit(x)}`) : x.kind === 'switch' || x.kind === 'light' ? (x.value ? 'on' : 'off') : String(x.value ?? '');
-  let things = [];
-  async function load() {
-    state.textContent = 'Asking the panel…'; list.textContent = '';
-    try { const h = await panel.hello(); things = await panel.list(); state.textContent = `${h.name ?? ''} ${h.version ?? ''}: ${things.length} settings, buttons and readings.` + (h.address ? ` Its address: ${h.address}` : ''); draw(); again.hidden = false; if (h.address) showPanel(h.address); }
-    catch (e) { state.textContent = e.message === 'no answer' ? 'The panel does not answer. Is it running Now Playing, and has it started?' : 'The panel said: ' + e.message; }
-  }
-  function draw() {
-    list.textContent = '';
-    for (const [g, title] of [['', 'Main'], ['config', 'Setup'], ['diagnostic', 'Readings']]) {
-      const mine = things.filter(x => (x.group ?? '') === g); if (!mine.length) continue;
-      const sec = el('section', 'set-group'), grid = el('div', 'set-grid'); sec.append(el('h4', '', title), grid); list.append(sec);
-      for (const x of mine) grid.append(card(x));
-    }
-  }
-  function card(x) {
-    const c = el('div', `set-card ${x.kind}`), top = el('div', 'set-top'), val = el('span', 'set-value', shown(x)), note = el('span', 'set-note');
-    note.setAttribute('role', 'status'); top.append(el('span', 'set-name', x.name), val); c.append(top);
-    const tell = (text, kind = '') => { note.textContent = text; note.className = 'set-note ' + kind; };
-    let sync = () => {};
-    const send = async (value, show = value) => {
-      tell('Sending…'); c.classList.add('busy');
-      try { const r = await panel.set(x.id, value); x.value = 'value' in r ? r.value : show; val.textContent = shown(x); tell('Done', 'ok'); }
-      catch (e) { tell('Not taken: ' + e.message, 'no'); try { Object.assign(x, await panel.get(x.id)); val.textContent = shown(x); sync(); } catch {} }
-      finally { c.classList.remove('busy'); }
-    };
-    if (x.kind === 'select') {
-      const s = el('select'); s.setAttribute('aria-label', x.name); for (const o of x.choices ?? []) { const op = el('option', '', o); op.value = o; s.append(op); }
-      sync = () => { s.value = x.value; }; sync(); s.addEventListener('change', () => send(s.value)); c.append(s);
-    } else if (x.kind === 'number') {
-      const r = el('input'); Object.assign(r, { type: 'range', min: x.min, max: x.max, step: x.step || 'any' }); r.setAttribute('aria-label', x.name);
-      sync = () => { r.value = x.value; }; sync(); r.addEventListener('input', () => { val.textContent = `${r.value}${unit(x)}`; }); r.addEventListener('change', () => send(r.value, +r.value)); c.append(r);
-    } else if (x.kind === 'switch' || x.kind === 'light') {
-      const lab = el('label', 'row'), b = el('input'); b.type = 'checkbox'; b.style.width = 'auto'; b.setAttribute('role', 'switch'); lab.append(b, el('span', '', 'On'));
-      sync = () => { b.checked = !!x.value; }; sync(); b.addEventListener('change', () => send(b.checked ? 'on' : 'off', b.checked)); c.append(lab);
-    } else if (x.kind === 'text') {
-      const f = el('form', 'set-text'), i = el('input'); i.value = x.value ?? ''; if (x.max) i.maxLength = x.max; i.setAttribute('aria-label', x.name);
-      f.append(i, el('button', '', 'Save')); f.addEventListener('submit', e => { e.preventDefault(); send(i.value); }); c.append(f);
-    } else if (x.kind === 'button') {
-      const b = el('button', 'set-press', x.name); c.textContent = ''; c.append(b);
-      b.addEventListener('click', async () => {
-        if (/restart|erase|forget|factory/.test(x.id) && !confirm(`${x.name}: sure?`)) return;
-        tell('Sending…'); try { await panel.press(x.id); tell('Done', 'ok'); } catch (e) { tell('Not taken: ' + e.message, 'no'); }
-      });
-    } else c.classList.add('read');
-    c.append(note); return c;
-  }
-  if (!link.supported) { go.disabled = true; return; }
-  go.addEventListener('click', async () => { try { await usb(); await load(); } catch (e) { state.textContent = portError(e); } });
-  again.addEventListener('click', load);
-  link.onState(s => { if (s === 'lost') state.textContent = 'The cable was unplugged.'; });
-})($('settings'));
+// ---- 8. Every setting
+settings = settingsPanel($('settings'), panel, connect);
 
-// ---- Log
-const logText = $('logtext'); let logging = false; const kept = [];
-link.onLine(line => {
-  if (!logging || line.startsWith('NP1 ')) return; kept.push(line.replace(/\x1b\[[0-9;]*m/g, '')); if (kept.length > 5000) kept.shift();
-  const div = document.createElement('div'); for (const p of colors(line)) { const s = document.createElement('span'); if (p.cls) s.className = p.cls; s.textContent = p.text; div.append(s); }
-  const end = logText.scrollTop + logText.clientHeight >= logText.scrollHeight - 30; logText.append(div); while (logText.childNodes.length > 2000) logText.firstChild.remove(); if (end) logText.scrollTop = logText.scrollHeight;
-});
-$('logopen').addEventListener('click', async () => { try { await usb(); logging = true; $('logopen').disabled = true; } catch (e) { logText.textContent = portError(e); } });
-$('logclear').addEventListener('click', () => { logText.textContent = ''; kept.length = 0; });
-$('logsave').addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([kept.join('\n') + '\n'], { type: 'text/plain' })); a.download = 'now-playing-log.txt'; a.click(); });
-
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// ---- The log, as Tidepool's: live, with pause, clear, copy, save and close
+{
+  const box = $('log'), lines = $('loglines'), open = $('logopen'), kept = []; let paused = false, waiting = [];
+  if (!link.supported) open.hidden = true;
+  const add = text => {
+    const follow = lines.scrollHeight - lines.scrollTop - lines.clientHeight < 24, row = document.createElement('div');
+    for (const { text: x, cls } of colors(text)) { const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = x; row.append(s); }
+    lines.append(row); kept.push(text.replace(/\x1b\[[0-9;]*m/g, ''));
+    while (kept.length > MOST) { kept.shift(); lines.firstChild?.remove(); }
+    if (follow) lines.scrollTop = lines.scrollHeight;
+  };
+  link.onLine(l => { if (box.hidden || l.startsWith('NP1 ')) return; if (paused) { waiting.push(l); if (waiting.length > MOST) waiting.shift(); } else add(l); });
+  const hide = () => { box.hidden = true; open.textContent = t('log.show'); };
+  open.addEventListener('click', async () => {
+    if (!box.hidden) return hide();
+    box.hidden = false; open.textContent = t('log.hide');
+    try { await connect(); } catch (e) { $('logstate').textContent = e.message; }
+  });
+  box.querySelector('.log-tools').addEventListener('click', async e => {
+    const b = e.target.closest('button'), what = b?.dataset.do; if (!what) return;
+    if (what === 'pause') { paused = !paused; b.setAttribute('aria-pressed', String(paused)); b.textContent = paused ? t('log.goon') : t('log.pause'); if (!paused) { const w = waiting; waiting = []; w.forEach(add); } }
+    if (what === 'clear') { kept.length = 0; lines.textContent = ''; }
+    if (what === 'copy') { try { await navigator.clipboard.writeText(kept.join('\n')); $('logstate').textContent = t('log.copied', { n: kept.length }); } catch { $('logstate').textContent = t('log.nocopy'); } }
+    if (what === 'save') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([kept.join('\n') + '\n'], { type: 'text/plain' })); a.download = `now-playing-log-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+    if (what === 'close') hide();
+  });
+}

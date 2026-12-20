@@ -1,35 +1,99 @@
-/* Now Playing's setup site: dark, quiet, one column on phones. */
-:root { --bg: #0d0e12; --card: #16181f; --line: #2a2d38; --text: #e9e9ee; --dim: #9a9cab; --accent: #f2b544; --ok: #6fd39a; --no: #ff7b72; color-scheme: dark; }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-main { max-width: 52rem; margin: 0 auto; padding: 1.2rem 1.2rem 4rem; }
-body.narrow main { max-width: 34rem; padding-top: 3rem; }
-header.top { display: flex; gap: 1rem; align-items: center; padding: 1.4rem 0 .6rem; }
-.mark { width: 3rem; height: 3rem; border-radius: .7rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 5px; background: #000; flex: none; }
-.mark i { border-radius: 1px; background: var(--accent); opacity: .25; } .mark i:nth-child(3n) { opacity: .9; } .mark i:nth-child(5n+1) { opacity: .55; background: #e0566f; }
-h1 { font-size: 1.7rem; margin: 0; letter-spacing: -.01em; } h1 + p { margin: .2rem 0 0; color: var(--dim); }
-h2 { font-size: 1.2rem; margin: 0 0 .5rem; } h3 { font-size: 1rem; margin: 1.2rem 0 .3rem; }
-nav.steps { display: flex; flex-wrap: wrap; gap: .4rem; margin: 1rem 0 1.4rem; } nav.steps a { padding: .3rem .7rem; border: 1px solid var(--line); border-radius: 99px; color: var(--dim); text-decoration: none; font-size: .9rem; }
-nav.steps a:hover { color: var(--text); border-color: var(--accent); }
-section.card { background: var(--card); border: 1px solid var(--line); border-radius: .9rem; padding: 1.2rem 1.3rem; margin: 0 0 1.1rem; }
-ol, ul { padding-left: 1.3rem; } li { margin: .25rem 0; }
-a { color: var(--accent); } code { background: #0b0c10; border: 1px solid var(--line); border-radius: .35rem; padding: .05rem .35rem; word-break: break-all; font-size: .92em; }
-.copy { display: flex; gap: .5rem; align-items: stretch; margin: .5rem 0; } .copy code { flex: 1; padding: .5rem .6rem; display: flex; align-items: center; }
-button, .button { font: inherit; font-weight: 600; padding: .5rem 1rem; border-radius: .55rem; border: 1px solid var(--accent); background: var(--accent); color: #1a1405; cursor: pointer; text-decoration: none; display: inline-block; }
-button.quiet, .button.quiet { background: transparent; color: var(--text); border-color: var(--line); } button:disabled { opacity: .5; cursor: default; }
-input, select { font: inherit; padding: .5rem .6rem; border-radius: .5rem; border: 1px solid var(--line); background: #0b0c10; color: var(--text); width: 100%; }
-label { display: block; margin: .6rem 0; } label > span { display: block; color: var(--dim); font-size: .9rem; margin-bottom: .2rem; }
-.row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0; }
-.note { color: var(--dim); font-size: .92rem; } .say { min-height: 1.5em; } .ok { color: var(--ok); } .no { color: var(--no); }
-.warn { border-left: 3px solid var(--accent); padding: .3rem .8rem; background: #1c1a12; border-radius: .3rem; }
-pre.log { background: #07080a; border: 1px solid var(--line); border-radius: .6rem; padding: .7rem; height: 22rem; overflow: auto; font: 12.5px/1.4 ui-monospace, "Cascadia Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-word; margin: .6rem 0 0; }
-.red { color: #ff7b72; } .green { color: #7ee787; } .yellow { color: #e3b341; } .blue { color: #79c0ff; } .magenta { color: #d2a8ff; } .cyan { color: #56d4dd; } .white { color: #fff; }
-.set-group h4 { margin: 1rem 0 .4rem; color: var(--dim); font-weight: 600; font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; }
-.set-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: .6rem; }
-.set-card { border: 1px solid var(--line); border-radius: .6rem; padding: .6rem .7rem; background: #111319; } .set-card.busy { opacity: .6; }
-.set-top { display: flex; justify-content: space-between; gap: .5rem; } .set-name { font-weight: 600; font-size: .92rem; } .set-value { color: var(--dim); font-size: .9rem; text-align: right; word-break: break-all; }
-.set-card select, .set-card input[type=range], .set-text { margin-top: .4rem; width: 100%; } .set-text { display: flex; gap: .4rem; } .set-text button { padding: .4rem .7rem; }
-.set-note { display: block; font-size: .8rem; min-height: 1.1em; color: var(--dim); } .set-note.ok { color: var(--ok); } .set-note.no { color: var(--no); }
-.set-press { width: 100%; background: transparent; color: var(--text); border-color: var(--line); }
-footer { color: var(--dim); font-size: .85rem; margin-top: 2rem; }
-@media (max-width: 30rem) { main { padding: .8rem .9rem 3rem; } section.card { padding: 1rem; } .copy { flex-direction: column; } }
+/* The setup site: the ground, type and parts of the sister project Tidepool's install page, so that the two read as one family. */
+:root{color-scheme:dark;--ground:#040c0e;--line:#1d2a2e;--text:#e8eaed;--soft:#9aa3ad;--faint:#6f7a84;--accent:#45b5c4;--ink:#bfe3e8;--warm:#f2b544;--bad:#ff8a80;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--sans:Inter,"Geist",-apple-system,"Segoe UI",Roboto,"Noto Sans","Helvetica Neue",Arial,sans-serif} /* no system-ui: on some Linux desktops it is a monospaced face */
+*{box-sizing:border-box;margin:0;min-width:0}
+html{background:var(--ground);scroll-behavior:smooth}
+html,body{overflow-x:clip} /* nothing may widen the page sideways on a phone */
+body{color:var(--text);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+b{font-weight:600;color:var(--text)}
+a{color:inherit;text-decoration-color:var(--accent);text-underline-offset:3px}
+code{font:.86em/1 var(--mono);color:var(--ink);background:#0d1a1d;border:1px solid var(--line);border-radius:4px;padding:2px 5px;overflow-wrap:anywhere}
+h1{font-size:clamp(34px,5.4vw,56px);line-height:1.05;letter-spacing:-.025em;font-weight:600;text-wrap:balance;margin-bottom:12px}
+h3,h4{font-weight:600}
+[hidden]{display:none!important}
+
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(16px + env(safe-area-inset-top)) clamp(20px,5vw,56px) 16px;border-bottom:1px solid var(--line)}
+.mark{display:inline-flex;align-items:center;gap:10px;font-weight:600;text-decoration:none}
+.bar nav{display:flex;gap:8px}
+.pill{display:inline-flex;align-items:center;height:36px;padding:0 14px;border-radius:8px;font:600 14px/1 var(--sans);text-decoration:none;color:rgb(255 255 255/.9);border:1px solid rgba(255,255,255,.18);transition:border-color .15s,color .15s}
+.pill:hover,.pill:focus-visible{border-color:var(--accent);color:var(--accent)}
+
+.guide{max-width:820px;margin:0 auto;padding:clamp(40px,8vh,88px) clamp(20px,6vw,56px) calc(56px + env(safe-area-inset-bottom))}
+.guide .intro{color:var(--soft);margin:0 0 28px;max-width:38em}
+.warn{border:1px solid #e3b34155;background:#e3b3410d;border-radius:8px;padding:12px 16px;margin-bottom:24px;font-size:15px}
+.boards{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:48px}
+.board-card{display:grid;gap:2px;padding:12px 16px;border:1px solid var(--accent);background:#45b5c40f;border-radius:8px;min-width:240px}
+.board-card small{color:var(--soft);font-size:13px}
+
+.step{display:grid;grid-template-columns:48px 1fr;padding:28px 0;border-top:1px solid var(--line)}
+.step::before{content:attr(data-n);font:600 13px/2.1 var(--mono);color:var(--accent)}
+.step h3{font-size:20px;line-height:1.3;margin-bottom:10px}
+.step h4{font-size:15px;margin:22px 0 8px}
+.step p,.step li{color:var(--soft);max-width:38em}
+.step p{margin-bottom:10px}
+.list{padding-left:1.2em;display:grid;gap:8px;margin:10px 0 16px}.list li::marker{color:var(--accent);font:600 13px var(--mono)}
+.note{font-size:14px;color:var(--faint)}
+.quiet{color:var(--faint)}
+
+.fig{display:block;width:100%;max-width:360px;height:auto;margin:14px 0 4px;fill:none;stroke:var(--ink);stroke-width:1.2;stroke-linejoin:round;stroke-linecap:round;opacity:.9}
+.fig text{fill:var(--soft);stroke:none;font:12px var(--mono);text-anchor:middle}.fig .big{font-size:20px;fill:var(--ink)}.fig .small{font-size:11px}
+.fig .hi{stroke:var(--accent)}.fig text.hi{fill:var(--accent)}.fig .faint{opacity:.4}.fig .dash{stroke-dasharray:5 4}.fig .cable{stroke-width:3;opacity:.7}
+.fig rect.led{stroke:none;fill:var(--soft)}.fig rect.led.ink{fill:var(--ink)}.fig rect.led.hi{fill:var(--accent)}
+
+.download{display:inline-flex;align-items:center;gap:10px;padding:10px 16px;border-radius:8px;background:var(--accent);color:#021012;font-weight:600;text-decoration:none;overflow-wrap:anywhere}
+.usb{margin:10px 0;padding:16px;border:1px solid var(--line);border-radius:8px;background:#0a1416}
+.usb .note{margin:10px 0 0}.usb>.note:first-child{margin:0 0 10px}
+.usb-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.btn{font:600 15px var(--sans);color:#021012;background:var(--accent);border:0;border-radius:8px;padding:10px 16px;cursor:pointer;min-height:42px}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.ghost{background:none;color:var(--text);border:1px solid var(--line)}.btn.ghost:hover{border-color:var(--accent)}
+form.usb label{display:grid;gap:4px;margin-bottom:12px;font-size:14px;color:var(--soft)}
+form.usb input,form.usb select{font:16px var(--sans);color:var(--text);background:#0e1a1d;border:1px solid var(--line);border-radius:6px;padding:9px 10px;width:100%;max-width:420px}
+form.usb input:focus,form.usb select:focus{outline:none;border-color:var(--accent)}
+.say{font-size:14.5px;margin-top:10px;color:var(--ink)}.say:empty{display:none}.say.ok{color:var(--accent)}.say.no{color:var(--bad)}
+.copy{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}.copy code{font-size:13px;padding:6px 8px;white-space:normal}.copy .btn{min-height:32px;padding:4px 12px;font-size:13px}
+
+/* What the panel says about itself, after it is connected. */
+.status{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:#071417;font-size:14.5px}
+.status dt{color:var(--soft)}.status dd{color:var(--text);overflow-wrap:anywhere}
+.status .tag{font:600 11px var(--mono);color:var(--accent);border:1px solid #45b5c455;border-radius:4px;padding:1px 6px}
+.status .newer{margin:6px 0 0;padding:8px 10px;border-radius:6px;background:#f2b5440f;border:1px solid #f2b54455;color:var(--text);font-size:14px}
+
+/* The log over USB, newest at the bottom. */
+.log{margin-top:14px;border:1px solid var(--line);border-radius:8px;background:#05090a;overflow:hidden}
+.log-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);font-size:13px}
+.log-state{color:var(--soft)}.log.on .log-state{color:var(--accent)}
+.log-tools{display:flex;flex-wrap:wrap;gap:6px}.log-tools button{font:12px var(--sans);color:var(--text);background:#0e1a1d;border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer}
+.log-tools button:hover{border-color:var(--accent)}.log-tools button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.log-lines{margin:0;height:min(46vh,420px);overflow:auto;padding:10px 12px;font:12px/1.45 var(--mono);color:#c9d1d9;white-space:pre-wrap;overflow-wrap:anywhere}
+.log-lines .red{color:#ff7b72}.log-lines .green{color:#7ee787}.log-lines .yellow{color:#e3b341}.log-lines .blue{color:#79c0ff}.log-lines .magenta{color:#d2a8ff}.log-lines .cyan{color:#76e3ea}.log-lines .white{color:#f0f6fc}
+
+/* Every setting over USB: a card for each thing the panel lists. */
+.settings-list{display:grid;gap:18px;margin-top:14px}.settings-list:empty{display:none}
+.set-group h4{margin:0 0 8px;font-size:14px;color:var(--soft)}
+.set-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.set-card{display:grid;gap:6px;align-content:start;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:#071417}
+.set-card.busy{border-color:#45b5c466}.set-card.read{background:#060f11}
+.set-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.set-name{font-size:13px;color:var(--soft)}
+.set-value{font:600 15px/1.2 var(--mono);color:var(--text);text-align:right;overflow-wrap:anywhere}
+.set-card input[type=range]{width:100%;accent-color:var(--accent);margin:2px 0}
+.set-ends{display:flex;justify-content:space-between;font:9px/1 var(--mono);color:var(--faint)}
+.set-card select,.set-text input{font:13px var(--sans);color:var(--text);background:#0e1a1d;border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:100%}
+.set-text{display:flex;gap:6px}.set-text button,.set-press{font:600 13px var(--sans);color:#021012;background:var(--accent);border:0;border-radius:6px;padding:6px 12px;cursor:pointer}
+.set-card.button{padding:6px}.set-press{width:100%;padding:9px 12px}
+.set-switch{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft)}.set-switch input{accent-color:var(--accent);width:18px;height:18px}
+.set-note{font-size:11.5px;color:var(--faint);min-height:1.2em}.set-note.ok{color:var(--accent)}.set-note.no{color:var(--bad)}
+
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:8px 0 18px;color:var(--soft);font-size:15px}
+.keys dt{font:600 13px/1.6 var(--mono);color:var(--ink)}
+footer{margin-top:72px;padding-top:28px;border-top:1px solid var(--line);color:var(--faint);font-size:14px;display:grid;gap:6px}
+
+/* Phones: the step numbers above the steps, and everything one column wide. */
+@media (max-width:560px){
+  .step{grid-template-columns:1fr}.step::before{line-height:1.6;margin-bottom:4px}
+  .bar nav{display:none}
+  .status{grid-template-columns:1fr;gap:0}.status dd{margin-bottom:8px}
+  .keys{grid-template-columns:1fr;gap:0}.keys dd{margin-bottom:8px}
+  .usb-row .btn{flex:1 1 auto}
+}
+.narrow .guide{max-width:620px}

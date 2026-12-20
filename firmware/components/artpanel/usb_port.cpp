@@ -21,6 +21,7 @@ template <class Tag, typename Tag::type Member> struct Reach { friend typename T
 struct Console { using type = Stream *logger::Logger::*; friend type reach(Console); }; template struct Reach<Console, &logger::Logger::hw_serial_>;
 
 UsbPort lines;
+ArtPanel *self = nullptr;  // for hello
 uint32_t improvAt = 0;
 
 /** The port as the logger and Improv see it from now on. What is written goes out as before; what is read is only what is not ours. */
@@ -138,7 +139,11 @@ struct Entities : UsbThings {
     size_t at = (size_t) snprintf(to, size, "\"name\":"); at += jsonText(to + at, size - at, App.get_name().c_str()); at += (size_t) snprintf(to + at, size - at, ",\"version\":\"" ESPHOME_PROJECT_VERSION "\",\"board\":\"" "cosmic_unicorn" "\"");
     // Its address in the home's network, so that the setup site can open the panel's own pages (empty while it has none).
     std::string ip; if (network::is_connected()) for (const auto &a : network::get_ip_addresses()) if (a.is_ip4() && a.is_set()) { char b[48]; ip = a.str_to(b); break; }
-    at += (size_t) snprintf(to + at, size - at, ",\"address\":"); at += jsonText(to + at, size - at, ip.c_str()); return at;
+    at += (size_t) snprintf(to + at, size - at, ",\"address\":"); at += jsonText(to + at, size - at, ip.c_str());
+    // Whether it is on Wi-Fi, and its own network: "open", "opens when Wi-Fi is lost" or "off by the keys" (for the setup site's status).
+    at += (size_t) snprintf(to + at, size - at, ",\"wifi\":%s", network::is_connected() ? "true" : "false");
+    if (self) { at += (size_t) snprintf(to + at, size - at, ",\"own_network\":"); at += jsonText(to + at, size - at, self->hotspot_now()); }
+    return at;
   }
   size_t room() override { const int free = tap.port ? tap.port->availableForWrite() : 0; return free > 0 ? (size_t) free : 0; }
   void write(const char *bytes, size_t len) override { if (tap.port) tap.port->write((const uint8_t *) bytes, len); }
@@ -147,7 +152,7 @@ struct Entities : UsbThings {
 
 /** From here on the lines of the protocol are taken out of what the port receives. Once, when the logger has its port. */
 void ArtPanel::listen_to_cable() {
-  Stream *&port = logger::global_logger->*reach(Console()); if (!port || port == &tap) return;
+  self = this; Stream *&port = logger::global_logger->*reach(Console()); if (!port || port == &tap) return;
   tap.port = port; port = &tap;
 }
 /** Reads what arrived and answers. Called for every pass of the loop. */

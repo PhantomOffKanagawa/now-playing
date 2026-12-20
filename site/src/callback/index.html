@@ -2,29 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<title>Now Playing: back to the panel</title>
+<title>{{t:cb.title}}</title>
 <link rel="stylesheet" href="../styles.css">
 </head>
-<body class="narrow">
-<main>
-  <h1>Back to your panel</h1>
-  <p id="say" role="status">Sending you back to the panel…</p>
-  <p id="manual" hidden>If nothing happens, <a id="link" href="#">open the panel</a>. If that does not open either, copy the whole address of
-  this page from the address bar, open the panel's page <code>http://&lt;its address&gt;/spotify</code>, and paste it there.</p>
-  <p class="note">This page only passes Spotify's answer on to the panel in your home network. It keeps nothing and sends nothing anywhere else.</p>
+<body class="page narrow">
+<main class="guide">
+  <h1>{{t:cb.heading}}</h1>
+  <p id="say" role="status">{{t:cb.sending}}</p>
+  <p id="manual" hidden></p>
+  <p class="note">{{t:cb.keeps}}</p>
 </main>
-<script type="module">
-import { target } from './callback.js';
-const t = target(location.search), say = document.getElementById('say');
-if (t.problem) say.textContent = t.problem;
-else {
-  say.textContent = t.error ? `Spotify says: ${t.error}. Telling the panel…` : 'Sending you back to the panel…';
-  const a = document.getElementById('link'); a.href = t.go; document.getElementById('manual').hidden = false;
-  location.replace(t.go);  // a navigation of the whole page from https to http is allowed; a fetch would be blocked as mixed content
-}
-</script>
+{{text}}
+<script type="module" src="page.js"></script>
 </body>
 </html>

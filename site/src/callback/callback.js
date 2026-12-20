@@ -15,13 +15,13 @@ export function homeHost(host) {
   return /^[a-z0-9]([a-z0-9-]{0,62})(\.[a-z0-9]([a-z0-9-]{0,62}))*\.local$/i.test(name);
 }
 
-/** Where to send the browser: { go } with the panel's address, or { problem } that says what is wrong. */
+/** Where to send the browser: { go } with the panel's address, or { problem }: the key of the words in site/text.md that say what is wrong. */
 export function target(search) {
   const q = new URLSearchParams(search || ''), state = q.get('state') || '', code = q.get('code'), error = q.get('error');
   const m = /^np1_([0-9a-f]{32})_(.+)$/.exec(state);
-  if (!m) return { problem: state ? 'This answer from Spotify is not for a Now Playing panel.' : 'This page is where Spotify sends you after you allow a Now Playing panel. Start on the panel\'s own page: http://<its address>/spotify.' };
-  if (!homeHost(m[2])) return { problem: 'The panel\'s address in this answer is not in a home network, so this page does not go there.' };
-  if (!code && !error) return { problem: 'Spotify sent neither a code nor an error.' };
+  if (!m) return { problem: state ? 'cb.foreign' : 'cb.none' };
+  if (!homeHost(m[2])) return { problem: 'cb.public' };
+  if (!code && !error) return { problem: 'cb.nocode' };
   const p = new URLSearchParams(); if (code) p.set('code', code); if (error) p.set('error', error); p.set('state', state);
   return { go: `http://${m[2]}/spotify/callback?${p}`, host: m[2], error };
 }

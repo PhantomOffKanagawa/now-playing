@@ -4,7 +4,8 @@
 const HEADER = [73, 77, 80, 82, 79, 86];  // IMPROV
 export const TYPE = { STATE: 1, ERROR: 2, RPC: 3, RESULT: 4 }, COMMAND = { WIFI: 1, STATE: 2, INFO: 3, SCAN: 4 };
 export const STATES = { 2: 'ready', 3: 'connecting', 4: 'connected' };
-export const ERRORS = { 0: '', 1: 'the panel did not understand the request', 2: 'the panel does not know that request', 3: 'the panel could not join that network: check its name and password', 0xff: 'an unknown error' };
+/** Improv's error codes as the keys of their words in site/text.md. */
+export const ERRORS = { 1: 'wifi.err.invalid', 2: 'wifi.err.unknown', 3: 'wifi.err.join' };
 
 /** One packet as bytes. */
 export function packet(type, data) {
@@ -41,19 +42,20 @@ export function texts(data) {
   const out = []; for (let i = 2; i < data.length;) { const n = data[i]; out.push(new TextDecoder().decode(Uint8Array.from(data.slice(i + 1, i + 1 + n)))); i += 1 + n; } return out;
 }
 
-/** Sends the home's Wi-Fi over the link and waits until the panel joined it: resolves with the panel's address (its page), or rejects. */
+/** Sends the home's Wi-Fi over the link and waits until the panel joined it: resolves with the panel's address (its page), or rejects with
+ *  an error whose `key` names its words in site/text.md. said(state) hears 'ready', 'connecting' and 'connected' on the way. */
 export function joinWifi(link, ssid, password, { wait = 30000, said = () => {} } = {}) {
   const reader = new Reader();
   return new Promise((done, fail) => {
     let timer; const stop = link.onBytes(bytes => {
       for (const p of reader.push(bytes)) {
         if (p.type === TYPE.STATE) said(STATES[p.data[0]] || 'state ' + p.data[0]);
-        else if (p.type === TYPE.ERROR && p.data[0]) { end(); fail(new Error(ERRORS[p.data[0]] || 'error ' + p.data[0])); }
+        else if (p.type === TYPE.ERROR && p.data[0]) { end(); fail(Object.assign(new Error('improv error ' + p.data[0]), { key: ERRORS[p.data[0]] || 'wifi.err.other' })); }
         else if (p.type === TYPE.RESULT && p.data[0] === COMMAND.WIFI) { end(); done(texts(p.data)[0] || ''); }
       }
     });
     const end = () => { stop(); clearTimeout(timer); };
-    timer = setTimeout(() => { end(); fail(new Error('no answer: is it a Now Playing panel, and has it started?')); }, wait);
+    timer = setTimeout(() => { end(); fail(Object.assign(new Error('no answer'), { key: 'wifi.err.timeout' })); }, wait);
     link.writeBytes(wifi(ssid, password)).catch(e => { end(); fail(e); });
   });
 }

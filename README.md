@@ -58,9 +58,15 @@ it shows a clock, a picture or an animation of your own, or nothing.
 
 It is published by `.forgejo/workflows/site.yml` to the cluster's git-pages at https://phantomoffkanagawa.pages.spooo.ky/now-playing/ (home network only), and release builds use its `callback/` as the default Spotify redirect URI.
 
-`site/` is a static site that walks an owner through all of the above in a browser: download and copy the firmware, Wi-Fi over USB
-(Improv), every setting over USB, the log, making a Spotify app, and Home Assistant. Its `callback/` page is the redirect URI for Spotify's
-sign-in: it sends the browser on to the panel in the home's network.
+`site/` is a static site that walks an owner through all of the above in a browser, in numbered steps with drawings like the install page
+of the sister project Tidepool: download and copy the firmware, connect over USB and see what the panel says about itself (its version and
+whether a newer one is out, its address and Wi-Fi, its own network, what it follows, memory, Spotify's sign-in), Wi-Fi over USB (Improv)
+or with a phone through the panel's own network, making a Spotify app, Home Assistant, every setting over USB as the panel lists it, and
+the log (pause, clear, copy, save). It installs as an app and works on phones (without USB there). Its `callback/` page is the redirect URI
+for Spotify's sign-in: it sends the browser on to the panel in the home's network.
+
+Every word of the site is in [site/text.md](site/text.md), with notes on where each text shows. Change the words there; `npm run site`
+checks the file first (`node site/text.mjs check` alone) and says by key what is missing, unused or lacks a placeholder.
 
 ```sh
 npm run site                                              # site/dist for http://localhost:8125/ (to try it)
