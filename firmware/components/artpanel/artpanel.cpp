@@ -130,12 +130,12 @@ void ArtPanel::decide_scene() {
 void ArtPanel::follow_cover() {
   const Media &media = now();
   if (!media.active() || !fetch_) return;
-  const std::string address = coverAddress(kept_text("home-assistant"), media.value[PICTURE]), key = sameCover(address);
+  const std::string address = coverAddress(home_assistant_base(), media.value[PICTURE]), key = sameCover(address);
   if (key == coverKey_) return;
   coverKey_ = key;
   if (address.empty()) {
     haveCover_ = false; decideAt_ = 0;
-    lastPicture_ = media.value[PICTURE].empty() ? "the player shows no cover" : "the cover is on Home Assistant, and its address is not set (Home Assistant address)";
+    lastPicture_ = media.value[PICTURE].empty() ? "the player shows no cover" : "the cover is on Home Assistant, and the panel does not know its address: set Home Assistant address";
     return;
   }
   fetch_->start(address, COVER, 0);
@@ -249,6 +249,18 @@ void ArtPanel::show_address(const std::string &address, bool idle, uint32_t seco
   pushedUntil_ = !idle && seconds ? (millis() + seconds * 1000) | 1 : 0; fetch_->start(address, idle ? IDLE : PUSHED, seconds);
 }
 void ArtPanel::forget_idle() { board::remove(IDLE_FILE); haveImage_ = false; idleFrames_ = 0; decideAt_ = 0; }
+/** The setting when there is one. Otherwise Home Assistant is taken to be where the first connection to the panel's API comes from, at port
+ *  8123 over plain HTTP: right for most homes, and the setting is there for a proxy, HTTPS, another port, or a cluster. */
+std::string ArtPanel::home_assistant_base() const {
+  const std::string set = kept_text("home-assistant");
+  if (!set.empty() || api::global_api_server == nullptr) return set;
+  for (const auto &client : api::global_api_server->active_clients()) {
+    if (!client) continue;
+    char peer[socket::SOCKADDR_STR_LEN]; client->get_peername_to(peer);
+    const std::string guess = guessedHomeAssistant(peer); if (!guess.empty()) return guess;
+  }
+  return set;
+}
 void ArtPanel::home_assistant(const std::string &address) {
   std::string a = address; while (!a.empty() && (a.back() == '/' || a.back() == ' ')) a.pop_back(); while (!a.empty() && a.front() == ' ') a.erase(0, 1);
   if (!a.empty() && a.compare(0, 7, "http://") && a.compare(0, 8, "https://")) a = "http://" + a;
@@ -265,7 +277,7 @@ std::string ArtPanel::state_json() const {
   const float p = now().progress(clock_ && clock_->now().is_valid() ? (double) clock_->now().timestamp : 0, millis()); j += ",\"progress\":"; jsonNumber(text, sizeof text, p < 0 ? NAN : p); j += text;
   j += ",\"cover\":"; j += haveCover_ ? "true" : "false"; j += ",\"pushed\":"; j += pushed_ ? "true" : "false"; j += ",\"idle_picture_frames\":" + std::to_string(idleFrames_);
   j += ",\"night\":"; j += night_ ? "true" : "false"; j += ",\"on\":"; j += lightOn_ ? "true" : "false"; j += ",\"brightness\":" + std::to_string((int) lroundf(lightLevel_ * 100));
-  j += ",\"last_picture\":"; put(lastPicture_); j += ",\"memory_free\":" + std::to_string(free_memory()) + ",\"fps\":"; jsonNumber(text, sizeof text, fps()); j += text; j += "}";
+  j += ",\"home_assistant\":"; put(home_assistant_base()); j += ",\"last_picture\":"; put(lastPicture_); j += ",\"memory_free\":" + std::to_string(free_memory()) + ",\"fps\":"; jsonNumber(text, sizeof text, fps()); j += text; j += "}";
   return j;
 }
 

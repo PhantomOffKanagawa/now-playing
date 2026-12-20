@@ -103,6 +103,12 @@ inline std::string withParameter(const std::string &address, const char *name, c
  *  (/api/media_player_proxy/...?token=...&cache=...); `base`: how the panel reaches Home Assistant, such as http://192.168.1.10:8123.
  *  Music Assistant's image proxy (/imageproxy/<id>?size=..&fmt=..) is asked for 160 pixels as JPEG instead of the full picture,
  *  which is a few KB instead of a few hundred (it allows the sizes 0, 80, 160, 256, 512 and 1024). Empty when there is none. */
+/** Where Home Assistant probably is, from the address it connects to the panel from: its usual port, plain HTTP. Empty when there is no
+ *  address, or an IPv6 one (the fetcher takes IPv4 only). */
+inline std::string guessedHomeAssistant(const char *peer) {
+  if (peer == nullptr || *peer == 0 || strchr(peer, ':') != nullptr) return std::string();
+  return std::string("http://") + peer + ":8123";
+}
 inline std::string coverAddress(const std::string &base, const std::string &picture) {
   if (picture.empty()) return std::string();
   std::string at = picture;

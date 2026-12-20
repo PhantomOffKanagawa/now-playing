@@ -94,9 +94,10 @@ The panel subscribes to the player's state and attributes as soon as it is set, 
 ### The address of Home Assistant
 
 Covers of most players are served by Home Assistant itself, at an address without the computer in it
-(`/api/media_player_proxy/media_player.x?token=...`). Tell the panel how it reaches Home Assistant: the text **Home Assistant address**, such as
-`http://192.168.1.10:8123`. Plain HTTP on your own network is what the panel is made for; HTTPS works when there is memory for it, without checking
-the certificate.
+(`/api/media_player_proxy/media_player.x?token=...`). The panel takes Home Assistant to be where it connects to the panel from, at its usual
+port: `http://<that address>:8123`. When that is not where Home Assistant answers (a proxy, HTTPS, another port, or a cluster whose connections
+come from a node), write the right one into the text **Home Assistant address**, such as `http://192.168.1.10:8123`. Plain HTTP on your own
+network is what the panel is made for; HTTPS works when there is memory for it, without checking the certificate.
 
 Covers from Music Assistant come from its image proxy, which the panel asks for 160 pixels as JPEG instead of the whole picture: a few KB, decoded at once.
 
@@ -111,7 +112,7 @@ panel turns this off; the keys then only send their events, for the [blueprint](
 | Entity | What it does |
 |---|---|
 | Panel (light) | On, off and brightness. |
-| Media player, Home Assistant address (text) | What the panel follows, and how it reaches Home Assistant. |
+| Media player, Home Assistant address (text) | What the panel follows, and how it reaches Home Assistant (empty: guessed from where it connects from). |
 | Show picture from address, Idle picture from address (text) | Shows the picture at an address now, or keeps it for when nothing plays. |
 | When nothing plays, When paused, Clock face, Clock over the cover, Clock color, Cover fit (select) | What the LEDs show, and how. |
 | Night mode, At night, Night begins, Night ends, Night brightness, Night below room light | Night by the clock and/or the room's light. |

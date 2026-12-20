@@ -61,6 +61,8 @@ class ArtPanel : public Component, public Panel {
   // ---- for the sensors in panel.yaml
   std::string now_playing() const;
   std::string last_picture() const { return lastPicture_; }
+  /** How the panel reaches Home Assistant for covers: the setting, or, while it is empty, a guess from where Home Assistant connects from. */
+  std::string home_assistant_base() const;
   const char *player_state() const { return now().value[STATE].empty() ? "none" : now().value[STATE].c_str(); }
   /** Where what plays comes from now: Home Assistant's player or Spotify (the setting "source": Home Assistant, Spotify, or both). */
   bool using_spotify() const;

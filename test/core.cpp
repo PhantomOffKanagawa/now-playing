@@ -48,6 +48,8 @@ static void addresses() {
   const std::string ha = "http://192.168.1.10:8123";
   CHECK(coverAddress(ha + "/", "/api/media_player_proxy/media_player.kitchen?token=T1&cache=c1") == ha + "/api/media_player_proxy/media_player.kitchen?token=T1&cache=c1");
   CHECK(coverAddress("", "/api/media_player_proxy/media_player.kitchen?token=T").empty());  // the address of Home Assistant is not set
+  CHECK(guessedHomeAssistant("192.168.1.10") == "http://192.168.1.10:8123"); CHECK(guessedHomeAssistant("").empty()); CHECK(guessedHomeAssistant(nullptr).empty());
+  CHECK(guessedHomeAssistant("fd00::1").empty());  // IPv6: the fetcher takes IPv4 only
   CHECK(coverAddress(ha, "").empty()); CHECK(coverAddress(ha, "data:image/png;base64,xx").empty());
   // Music Assistant's image proxy: asked for 160 pixels as JPEG, also when it named another size.
   CHECK(coverAddress(ha, "http://192.168.1.20:8097/imageproxy/0123abcd?size=512&fmt=png") == "http://192.168.1.20:8097/imageproxy/0123abcd?size=160&fmt=jpeg");

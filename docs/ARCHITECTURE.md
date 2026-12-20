@@ -39,7 +39,8 @@ same time as a cover's download. Details: [SPOTIFY.md](SPOTIFY.md).
 ## A cover, from the player to the LEDs
 
 1. `entity_picture` changes. The address is made whole (`coverAddress()` in `media.h`): a relative one gets the Home Assistant address in
-   front, and Music Assistant's image proxy is asked for `size=160&fmt=jpeg`. The token in Home Assistant's proxy address is left out when the
+   front (`home_assistant_base()`: the setting, or while it is empty, `http://<where Home Assistant connects from>:8123`), and Music
+   Assistant's image proxy is asked for `size=160&fmt=jpeg`. The token in Home Assistant's proxy address is left out when the
    panel compares addresses, so the same cover is not fetched twice.
 2. `fetch.cpp` checks that there is memory for it, connects (plain, or TLS without certificate checks when the address is HTTPS), and sends
    the request. It then waits for the head of the answer without blocking (redirects are followed, chunked bodies are taken apart in place).

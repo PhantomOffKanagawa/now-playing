@@ -580,7 +580,7 @@ On the device's page, write the media player to follow into **Media player**, su
 
 ### ha.s3
 
-Write how the panel reaches Home Assistant into **Home Assistant address**, such as `http://192.168.1.10:8123`: the covers come from there.
+The covers come from Home Assistant. The panel takes it to be where it connects from, at its usual port. If Home Assistant is behind a proxy, on HTTPS or another port, write how the panel reaches it into **Home Assistant address**, such as `http://192.168.1.10:8123`.
 
 ### ha.s4
 

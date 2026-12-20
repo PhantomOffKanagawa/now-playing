@@ -17,7 +17,7 @@ struct Setting { const char *name; bool text; float usual = 0, least = 0, most =
 /** Every setting, under the name that stands in the file. A name never changes its meaning: a new meaning gets a new name, and a name that is
  *  no longer used is left out here and then travels along unread. Texts of a select are kept as the option is spelled in panel.yaml. */
 inline constexpr Setting SETTINGS[] = {
-  {"player", true}, {"home-assistant", true},  // the media player's entity ID, and how the panel reaches Home Assistant (http://...:8123)
+  {"player", true}, {"home-assistant", true},  // the media player's entity ID, and how the panel reaches Home Assistant (http://...:8123; empty: guessed from where it connects from)
   {"lit", false, 1, 0, 1}, {"brightness", false, 50, 0, 100}, {"auto-brightness", false, 0, 0, 1}, {"least-brightness", false, 8, 1, 100},
   {"face", true}, {"over-face", true}, {"clock-always", false, 0, 0, 1}, {"hours24", false, 1, 0, 1}, {"clock-color", true},
   {"idle", true}, {"paused", true}, {"words", false, 1, 0, 1}, {"progress", false, 0, 0, 1}, {"fade", false, 800, 0, 5000},
