@@ -1,0 +1,13 @@
+# Tools that the scripts fetch: ESPHome with its compilers, and Pimoroni's driver.
+.tools/
+# Keys, Wi-Fi and anything else that must never be in git.
+private/
+*.local.*
+# What is built.
+build/
+firmware/gen/
+node_modules/
+__pycache__/
+*.pyc
+.esphome/
+firmware/secrets.yaml

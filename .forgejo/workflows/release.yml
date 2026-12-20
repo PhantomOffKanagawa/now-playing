@@ -1,0 +1,87 @@
+# A release of the firmware on this Forgejo, made by a rise of "version" in package.json and by nothing else.
+#
+# Every push to main that changes package.json reads the version. If a release v<version> exists, nothing happens. If none exists, the
+# firmware is built, the tests run, and the tag v<version> and the release with its four files are made on that commit, through Forgejo's API.
+# Panels whose Update address points at .../releases/download/latest/now-playing-cosmic-unicorn.json are then offered it (docs/UPDATES.md).
+#
+# Secrets (Settings > Actions > Secrets), both optional:
+# - UPDATE_KEY: the whole text of private/update-key.pem. Without it the release is built unsigned and its notes say so.
+# - RELEASE_TOKEN: a token with write access to this repository's releases, for when the job's own token may not make releases.
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: docker
+    container:
+      image: node:22-bookworm
+    timeout-minutes: 120
+    env:
+      API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+      TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+    steps:
+      - name: Tools
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends python3 python3-venv pigz git curl ca-certificates g++ > /dev/null
+      - uses: https://code.forgejo.org/actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Version
+        id: read
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then echo "package.json says version $version; a release needs three numbers such as 0.2.0."; exit 1; fi
+          status=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: token $TOKEN" "$API/releases/tags/v$version")
+          if [ "$status" = "200" ]; then echo "Version $version is released already: nothing to do."; echo "wanted=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then echo "The tag v$version exists without a release. Tags are made here: delete it, or raise the version."; exit 1; fi
+          newest=$(git tag --list 'v[0-9]*' | sed 's/^v//' | sort -V | tail -n 1)
+          if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$newest" "$version" | sort -V | tail -n 1)" != "$version" ]; then echo "Version $version is lower than $newest. A panel never goes back: raise the version."; exit 1; fi
+          echo "wanted=true" >> "$GITHUB_OUTPUT"
+      - name: Cache of ESPHome and its compilers
+        if: steps.read.outputs.wanted == 'true'
+        uses: https://code.forgejo.org/actions/cache@v4
+        with:
+          path: |
+            .tools/esphome
+            .tools/pimoroni-pico
+          key: tools-${{ hashFiles('scripts/esphome.mjs') }}
+      - name: The key that signs updates
+        if: steps.read.outputs.wanted == 'true'
+        env:
+          KEY: ${{ secrets.UPDATE_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then mkdir -p private && (umask 077 && printf '%s\n' "$KEY" > private/update-key.pem); echo "Signing with the key from UPDATE_KEY."; else echo "No secret UPDATE_KEY: this release is built unsigned, and its notes say so."; fi
+      - name: Build
+        if: steps.read.outputs.wanted == 'true'
+        run: node scripts/release.mjs
+      - name: Take the key away again
+        if: always()
+        run: rm -f private/update-key.pem
+      - name: Test
+        if: steps.read.outputs.wanted == 'true'
+        run: npm test
+      - name: Publish
+        if: steps.read.outputs.wanted == 'true'
+        env:
+          VERSION: ${{ steps.read.outputs.version }}
+        run: |
+          dir="build/release-$VERSION"
+          body=$(node -e 'const fs = require("fs"), v = process.env.VERSION; process.stdout.write(JSON.stringify({ tag_name: "v" + v, target_commitish: process.env.GITHUB_SHA, name: "Now Playing " + v, body: fs.readFileSync(process.argv[1], "utf8"), draft: false, prerelease: false }))' "$dir/notes.md")
+          answer=$(curl -sS -f -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" -d "$body" "$API/releases")
+          id=$(printf '%s' "$answer" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => process.stdout.write(String(JSON.parse(s).id)))')
+          for f in now-playing-cosmic-unicorn.uf2 now-playing-cosmic-unicorn.bin.gz now-playing-cosmic-unicorn.bin.gz.md5 now-playing-cosmic-unicorn.json; do
+            curl -sS -f -X POST -H "Authorization: token $TOKEN" -F "attachment=@$dir/$f" "$API/releases/$id/assets?name=$f" > /dev/null
+            echo "Uploaded $f"
+          done
+          echo "Now Playing $VERSION is out: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION"

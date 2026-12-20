@@ -1,0 +1,268 @@
+// The panel as a part of ESPHome: starts the second core, follows the player, decides what the LEDs show, and does for the panel what
+// only the firmware can (restart, forget, log). The Wi-Fi handling of the panel's own network is copied from the sister project Tidepool.
+#include "artpanel.h"
+#include "fetch.h"
+#include "usb.h"
+#include "verify.h"
+#include "board.h"
+#include "esphome/core/application.h"
+#include "esphome/core/log.h"
+#include "esphome/core/preferences.h"
+#include "esphome/core/version.h"
+#include "esphome/components/network/util.h"
+#include "esphome/components/api/api_server.h"
+#include "esphome/components/wifi/wifi_component.h"
+#include "esphome/components/time/real_time_clock.h"
+#ifdef USE_UPDATE
+#include "esphome/components/http_request/update/http_request_update.h"
+#endif
+#include <Arduino.h>
+#include <WiFi.h>
+
+namespace esphome {
+namespace artpanel {
+static const char *const TAG = "panel";
+static const char *const IDLE_FILE = "/idle", *const IDLE_NEW = "/idle.new";
+static constexpr int IDLE_FRAME = 2 + BYTES;  // how long it stays in ms, then the picture
+
+// Turning the panel's own network off and on again needs four things of ESPHome's Wi-Fi that are not public there. The class cannot be
+// derived from, so they are reached the one way the language allows from outside: a template that is made for a member by name may name
+// any member. This holds for the version of ESPHome that scripts/esphome.mjs fetches; after changing that version, try the volume keys.
+template <class Tag, typename Tag::type Member> struct Reach { friend typename Tag::type reach(Tag) { return Member; } };
+struct HasAp { using type = bool wifi::WiFiComponent::*; friend type reach(HasAp); }; template struct Reach<HasAp, &wifi::WiFiComponent::has_ap_>;
+struct SetUpAp { using type = void (wifi::WiFiComponent::*)(); friend type reach(SetUpAp); }; template struct Reach<SetUpAp, &wifi::WiFiComponent::setup_ap_config_>;
+struct ListNetworks { using type = void (wifi::WiFiComponent::*)(); friend type reach(ListNetworks); }; template struct Reach<ListNetworks, &wifi::WiFiComponent::start_portal_scan_>;
+struct ServePage { using type = void (wifi::WiFiComponent::*)(); friend type reach(ServePage); }; template struct Reach<ServePage, &wifi::WiFiComponent::start_ap_portal_>;
+struct ShutAp { using type = void (wifi::WiFiComponent::*)(); friend type reach(ShutAp); }; template struct Reach<ShutAp, &wifi::WiFiComponent::disable_ap_>;
+void ArtPanel::allow_hotspot(bool on) { wifi::global_wifi_component->*reach(HasAp()) = on; }
+void ArtPanel::open_hotspot() { auto *w = wifi::global_wifi_component; (w->*reach(SetUpAp()))(); if (!w->has_sta()) (w->*reach(ListNetworks()))(); (w->*reach(ServePage()))(); }
+void ArtPanel::close_hotspot() { auto *w = wifi::global_wifi_component; if (w->is_ap_active()) (w->*reach(ShutAp()))(); }
+
+int ArtPanel::free_memory() const { return rp2040.getFreeHeap(); }
+
+/** Before ESPHome's Wi-Fi starts: its own network gets the password of this panel, and none at all when the volume keys turned it off. */
+void ArtPanel::setup() {
+  listen_to_cable(); open_door(); start();
+  wifi::WiFiAP own = wifi::global_wifi_component->get_ap(); own.set_password(hotspot_password()); wifi::global_wifi_component->set_ap(own); allow_hotspot(hotspot_allowed());
+  fetch_ = new Fetch(this); open_api();
+  // The idle picture that was kept: how many frames it has.
+  uint8_t head[4]; if (board::readAt(IDLE_FILE, 0, head, 4) == 4 && !memcmp(head, "NPI1", 4)) { int n = 0; uint8_t probe[1]; while (n < 64 && board::readAt(IDLE_FILE, 4 + (long) n * IDLE_FRAME, probe, 1) == 1) n++; idleFrames_ = n; haveImage_ = n > 0; }
+  decode_tick = [] { App.feed_wdt(); };
+  ESP_LOGI(TAG, "Started with %d KB of memory free; the idle picture has %d frame(s)", free_memory() / 1024, idleFrames_);
+}
+
+void ArtPanel::loop() {
+  auto *const w = wifi::global_wifi_component; const bool joined = network::is_connected(), open = w->is_ap_active();
+  work(joined ? JOINED : !open ? ALONE : w->has_sta() ? OPEN_LOST : OPEN_NEW);
+  if (!listened_ && recalled() && !hotspot_allowed() && !w->has_sta()) { listened_ = true; (w->*reach(ListNetworks()))(); }
+  switch (hotspot_asked()) {
+    case HotspotShow::OPEN: allow_hotspot(true); if (!joined && !open) { ESP_LOGI(TAG, "A volume key opens the panel's own network"); open_hotspot(); } break;
+    case HotspotShow::ALLOW: allow_hotspot(true); break;
+    case HotspotShow::CLOSE: allow_hotspot(false); ESP_LOGI(TAG, "The volume keys turn the panel's own network off"); close_hotspot(); break;
+    default: break;
+  }
+  // With only its own network on, the Arduino core takes "join this network" for "open a network with that name" (WiFiClass::_beginInternal).
+  if (WiFi.getMode() == WIFI_AP) { WiFi.mode(WIFI_AP_STA); hotspot_ = true; }
+  answer_cable(); answer_names(); watch_join(); answer_api();
+  if (hotspot_ && joined) {  // once it has gone from its own network to the home's, it starts again (see Tidepool's notes on this)
+    hotspot_ = false;
+    if (!improv_lately(180000)) { ESP_LOGI(TAG, "On Wi-Fi for the first time, restarting"); this->set_timeout(6000, []() { App.safe_reboot(); }); }
+    else this->set_timeout(180000, []() { if (api::global_api_server != nullptr && api::global_api_server->is_connected()) return; App.safe_reboot(); });
+  }
+  const int heap = free_memory(); if (heap < least_) least_ = heap;
+  if (fetch_) fetch_->step();
+  if (pendingCover_) pendingCover_ = !cover(pushed_ ? fetch_->pushed() : coverRgb_);
+  handle_keys(); follow_cover(); pass_words(); play_idle();
+  if (pushed_ && pushedUntil_ && (int32_t) (millis() - pushedUntil_) >= 0) { pushed_ = false; pushedUntil_ = 0; if (haveCover_) pendingCover_ = !cover(coverRgb_); decideAt_ = 0; }
+  if (!decideAt_ || millis() - decideAt_ >= 250) { decideAt_ = millis() | 1; decide_scene(); }
+  // For whoever reads the log over the cable: one line a minute about how the panel is doing. It names no network and no password.
+  static uint32_t toldAt = 0;
+  if (millis() > 5000 && (!toldAt || millis() - toldAt > 60000)) {
+    toldAt = millis() | 1; char wifi[40] = "no Wi-Fi"; if (joined) snprintf(wifi, sizeof wifi, "on Wi-Fi at %s", WiFi.localIP().toString().c_str());
+    ESP_LOGI(TAG, PROJECT_TITLE " " ESPHOME_PROJECT_VERSION ": %s; own network: %s; player %s is %s; %.0f pictures a second; %d KB free, least %d KB; last picture: %s",
+             wifi, hotspot_now(), kept_text("player").empty() ? "(none)" : kept_text("player").c_str(), player_state(), (double) fps(), heap / 1024, least_ / 1024, lastPicture_.c_str());
+  }
+}
+
+/** The light entity of panel.yaml: kept, so that after a start the panel is as bright as it was. */
+void ArtPanel::light(bool on, float brightness) { lightOn_ = on; lightLevel_ = brightness; keep("lit", on); if (on) keep("brightness", roundf(brightness * 100)); decideAt_ = 0; }
+
+void ArtPanel::decide_scene() {
+  State s; s.playing = media_.playing(); s.paused = media_.paused(); s.haveCover = haveCover_; s.haveImage = haveImage_; s.pushed = pushed_;
+  const std::string idle = kept_text("idle"), paused = kept_text("paused"), does = kept_text("night-does"), nightBy = kept_text("night");
+  s.idle = idle == "picture" ? State::IDLE_IMAGE : idle == "last cover" ? State::IDLE_COVER : idle == "dark" ? State::IDLE_DARK : State::IDLE_CLOCK;
+  s.whenPaused = paused == "cover" ? State::PAUSED_COVER : paused == "dim cover" ? State::PAUSED_DIM : paused == "clock" ? State::PAUSED_CLOCK : State::PAUSED_COVER_CLOCK;
+  s.atNight = does == "clock" ? State::NIGHT_CLOCK : does == "dark" ? State::NIGHT_DARK : State::NIGHT_DIM; s.clockAlways = kept("clock-always") > 0;
+  Scene scene; Time &t = scene.time; double epoch = 0;
+  if (clock_) { const ESPTime now = clock_->now(); if (now.is_valid()) { t.valid = true; t.hour = now.hour; t.minute = now.minute; t.second = now.second; t.weekday = now.day_of_week - 1; t.day = now.day_of_month; t.month = now.month; epoch = (double) now.timestamp; } }
+  // Night: by the clock, by the room's light (with a little room between the two ways, so that it does not flicker), or by either.
+  const bool byClock = nightBy == "by the clock" || nightBy == "both", byLight = nightBy == "by the room's light" || nightBy == "both";
+  const float room = room_light(), dusk = kept("night-light");
+  static bool darkRoom = false; if (!std::isnan(room)) darkRoom = darkRoom ? room < dusk + 3 : room < dusk;
+  night_ = (byClock && t.valid && atNight(t.hour * 60 + t.minute, (int) kept("night-from"), (int) kept("night-to"))) || (byLight && !std::isnan(room) && darkRoom); s.night = night_;
+  scene.progress = kept("progress") > 0 ? media_.progress(epoch, millis()) : -1;
+  decide(s, scene);
+  const std::string face = kept_text("face"), over = kept_text("over-face");
+  scene.face = face == "analog" ? Face::ANALOG : face == "bar" ? Face::BAR : face == "corner" ? Face::CORNER : Face::LARGE;
+  scene.overFace = over == "bar" ? Face::BAR : over == "large" ? Face::LARGE : over == "analog" ? Face::ANALOG : Face::CORNER;
+  scene.hours24 = kept("hours24") > 0; scene.fade = (uint16_t) kept("fade");
+  static const struct { const char *name; uint8_t c[3]; } COLORS[] = {{"white", {255, 255, 255}}, {"warm white", {255, 196, 140}}, {"red", {255, 40, 30}}, {"orange", {255, 130, 20}}, {"yellow", {255, 220, 40}}, {"green", {60, 230, 90}}, {"blue", {60, 120, 255}}, {"purple", {190, 80, 255}}};
+  const std::string color = kept_text("clock-color"); const uint8_t *c = accent_; bool found = false;
+  for (const auto &k : COLORS) if (color == k.name) { c = k.c; found = true; }
+  if (!found && !(haveCover_ && (scene.base == Base::COVER || s.paused || s.playing))) c = COLORS[0].c;  // "from the cover" without one
+  memcpy(scene.clockColor, c, 3); memcpy(scene.barColor, haveCover_ ? accent_ : c, 3);
+  this->scene(scene);
+  // How bright: as the light is set, lower in a dark room when that is wanted, and at most the night's brightness at night.
+  float level = lightOn_ ? lightLevel_ : 0;
+  if (level > 0 && kept("auto-brightness") > 0) level = roomBrightness(room, fminf(level, kept("least-brightness") / 100), level);
+  if (night_ && s.atNight == State::NIGHT_DIM && level > 0) level = fminf(level, kept("night-brightness") / 100);
+  if (scene.base == Base::DARK) level = 0;
+  this->level(level);
+}
+
+/** A new cover when the player shows another one. The address without Home Assistant's token says whether it is another. */
+void ArtPanel::follow_cover() {
+  if (!media_.active() || !fetch_) return;
+  const std::string address = coverAddress(kept_text("home-assistant"), media_.value[PICTURE]), key = sameCover(address);
+  if (key == coverKey_) return;
+  coverKey_ = key;
+  if (address.empty()) {
+    haveCover_ = false; decideAt_ = 0;
+    lastPicture_ = media_.value[PICTURE].empty() ? "the player shows no cover" : "the cover is on Home Assistant, and its address is not set (Home Assistant address)";
+    return;
+  }
+  fetch_->start(address, COVER, 0);
+}
+
+/** The idle picture, frame by frame from its file, while it is what the LEDs show. */
+void ArtPanel::play_idle() {
+  const bool wanted = haveImage_ && !pushed_ && !media_.active() && kept_text("idle") == "picture" && !night_;
+  if (!wanted) { idleShown_ = false; return; }
+  if (idleShown_ && (idleFrames_ <= 1 || (int32_t) (millis() - idleNext_) < 0)) return;
+  static uint8_t frame[IDLE_FRAME]; const int k = idleShown_ ? idleAt_ : 0;
+  if (board::readAt(IDLE_FILE, 4 + (long) k * IDLE_FRAME, frame, IDLE_FRAME) != IDLE_FRAME) { haveImage_ = false; return; }
+  if (!image(frame + 2, !idleShown_)) return;  // the second core has not taken the last one: next time
+  const uint32_t ms = frame[0] | frame[1] << 8; idleNext_ = millis() + (ms ? ms : 100); idleAt_ = (k + 1) % (idleFrames_ ? idleFrames_ : 1); idleShown_ = true;
+}
+
+void ArtPanel::handle_keys() {
+  const uint32_t k = keys(); if (!k) return;
+  if (k & KEY_A) actions_ |= DO_PLAY_PAUSE;
+  if (k & KEY_B) actions_ |= DO_NEXT;
+  if (k & KEY_C) actions_ |= DO_PREVIOUS;
+  if (k & KEY_D) { actions_ |= DO_SHOW; show_title(); }
+  if (k & KEY_SLEEP) actions_ |= DO_SLEEP;
+  if (k & KEY_BRIGHTER) actions_ |= DO_BRIGHTER;
+  if (k & KEY_DARKER) actions_ |= DO_DARKER;
+  if (k & (KEY_LOUDER | KEY_QUIETER)) { actions_ |= k & KEY_LOUDER ? DO_LOUDER : DO_QUIETER; volumeAt_ = millis() | 1; notice("VOL", k & KEY_LOUDER ? "+" : "-", 1500); }
+}
+
+bool ArtPanel::may_tell_player() const { return kept("keys-control") > 0 && !kept_text("player").empty() && api::global_api_server != nullptr && api::global_api_server->is_connected(); }
+
+std::string ArtPanel::now_playing() const {
+  const std::string &t = media_.value[TITLE], &a = media_.value[ARTIST];
+  return t.empty() ? a : a.empty() ? t : t + " - " + a;
+}
+/** The words pass a moment after the title changed, when the artist has arrived too. */
+void ArtPanel::pass_words() {
+  if (!wordsAt_ || (int32_t) (millis() - wordsAt_) < 0) return;
+  wordsAt_ = 0; words(wordsWanted_);
+}
+
+void ArtPanel::attribute(int which, const char *value) {
+  const bool changed = media_.set(which, value, millis()); if (!changed && which != VOLUME) return;
+  if (which == VOLUME && volumeAt_ && millis() - volumeAt_ < 4000) { char v[8]; snprintf(v, sizeof v, "%d%%", (int) lroundf(strtof(value, nullptr) * 100)); notice("VOL", v, 1500); }
+  if ((which == TITLE || which == ARTIST) && media_.playing() && kept("words") > 0 && !media_.value[TITLE].empty()) { wordsWanted_ = now_playing(); wordsAt_ = (millis() + 700) | 1; }
+  if (which == STATE && !media_.active()) words("");
+  if (which == STATE || which == PICTURE) decideAt_ = 0;
+}
+
+Look ArtPanel::look() const {
+  Look l; const std::string fit = kept_text("fit"); l.fit = fit == "fit" ? Fit::FIT : fit == "stretch" ? Fit::STRETCH : Fit::CROP; l.tune.saturation = kept("saturation") / 100; return l;
+}
+
+namespace {
+struct Sink { ArtPanel::Target target; uint8_t *first; int frames = 0; bool wrote = true; };
+bool sink(void *user, const uint8_t *rgb, uint32_t ms, int index) {
+  Sink &s = *static_cast<Sink *>(user);
+  if (index == 0) memcpy(s.first, rgb, BYTES);
+  if (s.target == ArtPanel::IDLE) {
+    uint8_t head[2] = {(uint8_t) (ms & 255), (uint8_t) (ms >> 8 & 255)};
+    if (index == 0) s.wrote = board::write(IDLE_NEW, (const uint8_t *) "NPI1", 4);
+    s.wrote = s.wrote && board::append(IDLE_NEW, head, 2) && board::append(IDLE_NEW, rgb, BYTES);
+  }
+  s.frames = index + 1; return s.wrote;
+}
+}  // namespace
+
+/** Decodes a picture that arrived, and hands it on: a cover, a picture to show now, or the idle picture, which is kept in a file. */
+Decoded ArtPanel::take_picture(Window &window, Target target, const char *from) {
+  // A cover is decoded straight into coverRgb_: the second core drew from its own copy, and a cover that fails is no cover any more.
+  Look l = look(); l.frames = target == IDLE ? 48 : 1; uint8_t *first = target == COVER ? coverRgb_ : fetch_->pushed();
+  Sink s{target, first};
+  const Decoded d = decodePicture(window, l, sink, &s);
+  if (!d.ok) { if (target == IDLE) board::remove(IDLE_NEW); return d; }
+  switch (target) {
+    case COVER:
+      accentOf(coverRgb_, accent_); haveCover_ = true;
+      if (pushed_ && !pushedUntil_) pushed_ = false;  // a picture that stays until the next cover
+      if (!pushed_) pendingCover_ = !cover(coverRgb_);
+      break;
+    case PUSHED: pushed_ = true; pendingCover_ = !cover(first); break;
+    case IDLE:
+      if (!s.wrote || !board::rename(IDLE_NEW, IDLE_FILE)) { board::remove(IDLE_NEW); ESP_LOGW(TAG, "The idle picture could not be kept"); break; }
+      idleFrames_ = s.frames; haveImage_ = true; idleShown_ = false; break;
+  }
+  decideAt_ = 0; (void) from; return d;
+}
+
+void ArtPanel::fetched(Target target, const Decoded &d, const char *from, long bytes, uint32_t ms, int before, int least, int after) {
+  static const char *const WHAT[] = {"cover", "picture", "idle picture"}; char text[200];
+  if (d.ok) snprintf(text, sizeof text, "%s: %s %dx%d%s, %ld KB in %u ms; memory free %d KB before, %d KB least, %d KB after", WHAT[target], kindName(d.kind), d.width, d.height, d.kind == Kind::JPEG && d.scale > 1 ? (d.scale == 8 ? " at 1/8" : d.scale == 4 ? " at 1/4" : " at 1/2") : d.frames > 1 ? " animated" : "", (bytes + 1023) / 1024, (unsigned) ms, before / 1024, least / 1024, after / 1024);
+  else snprintf(text, sizeof text, "%s failed: %s", WHAT[target], d.why);
+  lastPicture_ = text; if (d.ok) ESP_LOGI(TAG, "%s (from %.60s)", text, from); else ESP_LOGW(TAG, "%s (from %.60s)", text, from);
+  if (!d.ok && target == COVER) { haveCover_ = false; decideAt_ = 0; }
+}
+
+void ArtPanel::show_address(const std::string &address, bool idle, uint32_t seconds) {
+  if (!fetch_) return; Url url; if (!url.parse(address.c_str())) { lastPicture_ = "not an address that begins with http:// or https://"; return; }
+  pushedUntil_ = !idle && seconds ? (millis() + seconds * 1000) | 1 : 0; fetch_->start(address, idle ? IDLE : PUSHED, seconds);
+}
+void ArtPanel::forget_idle() { board::remove(IDLE_FILE); haveImage_ = false; idleFrames_ = 0; decideAt_ = 0; }
+void ArtPanel::home_assistant(const std::string &address) {
+  std::string a = address; while (!a.empty() && (a.back() == '/' || a.back() == ' ')) a.pop_back(); while (!a.empty() && a.front() == ' ') a.erase(0, 1);
+  if (!a.empty() && a.compare(0, 7, "http://") && a.compare(0, 8, "https://")) a = "http://" + a;
+  keep("home-assistant", a); coverKey_.clear();
+}
+
+std::string ArtPanel::state_json() const {
+  char text[160]; std::string j = "{\"version\":\"" ESPHOME_PROJECT_VERSION "\",\"player\":"; const auto put = [&](const std::string &s) { jsonText(text, sizeof text, s.c_str()); j += text; };
+  put(kept_text("player")); j += ",\"state\":"; put(player_state()); j += ",\"title\":"; put(media_.value[TITLE]); j += ",\"artist\":"; put(media_.value[ARTIST]); j += ",\"album\":"; put(media_.value[ALBUM]);
+  const float p = media_.progress(clock_ && clock_->now().is_valid() ? (double) clock_->now().timestamp : 0, millis()); j += ",\"progress\":"; jsonNumber(text, sizeof text, p < 0 ? NAN : p); j += text;
+  j += ",\"cover\":"; j += haveCover_ ? "true" : "false"; j += ",\"pushed\":"; j += pushed_ ? "true" : "false"; j += ",\"idle_picture_frames\":" + std::to_string(idleFrames_);
+  j += ",\"night\":"; j += night_ ? "true" : "false"; j += ",\"on\":"; j += lightOn_ ? "true" : "false"; j += ",\"brightness\":" + std::to_string((int) lroundf(lightLevel_ * 100));
+  j += ",\"last_picture\":"; put(lastPicture_); j += ",\"memory_free\":" + std::to_string(free_memory()) + ",\"fps\":"; jsonNumber(text, sizeof text, fps()); j += text; j += "}";
+  return j;
+}
+
+void ArtPanel::update_address(const std::string &address) {
+#ifdef USE_UPDATE
+  if (newer_) newer_->set_source_url(address.empty() ? "http://update.invalid/none.json" : address.c_str());
+#endif
+}
+void ArtPanel::look_for_newer() {
+#ifdef USE_UPDATE
+  if (newer_ && !kept_text("updates").empty() && network::is_connected() && !fetch_->busy()) newer_->update();
+#endif
+}
+
+void ArtPanel::on_shutdown() { stop(); }
+void ArtPanel::dump_config() { ESP_LOGCONFIG(TAG, PROJECT_TITLE " on a Cosmic Unicorn: %dx%d LEDs; its own network: %s; updates: %s", W, H, hotspot_now(), update_guard()); }
+void ArtPanel::restart() { App.safe_reboot(); }
+void ArtPanel::forget() { global_preferences->reset(); }
+void ArtPanel::said(char level, const char *text) {
+  if (level == 'E') ESP_LOGE(TAG, "%s", text); else if (level == 'W') ESP_LOGW(TAG, "%s", text); else if (level == 'I') ESP_LOGI(TAG, "%s", text); else ESP_LOGD(TAG, "%s", text);
+}
+
+}  // namespace artpanel
+}  // namespace esphome

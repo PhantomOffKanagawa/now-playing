@@ -1,0 +1,94 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Now Playing local API",
+    "version": "1",
+    "description": "The panel's own API on the home network. It has no password, like ESPHome's settings page; the switch Local API turns it off. Answers are JSON with ok and message, except where said."
+  },
+  "paths": {
+    "/api/state": {
+      "get": {
+        "summary": "What the panel shows and follows",
+        "responses": { "200": { "description": "The state", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/State" } } } } }
+      }
+    },
+    "/api/image": {
+      "post": {
+        "summary": "Show a picture: JPEG (not progressive), PNG (8 bits, not interlaced) or GIF (animated for the idle picture)",
+        "description": "The picture is the body of the request, as it is or as one file of a form (multipart/form-data). At most 96 KB.",
+        "parameters": [ { "$ref": "#/components/parameters/target" }, { "$ref": "#/components/parameters/seconds" } ],
+        "requestBody": { "required": true, "content": { "image/jpeg": {}, "image/png": {}, "image/gif": {}, "application/octet-stream": {}, "multipart/form-data": {} } },
+        "responses": {
+          "202": { "$ref": "#/components/responses/Taken" },
+          "400": { "$ref": "#/components/responses/Refused" },
+          "413": { "$ref": "#/components/responses/Refused" },
+          "503": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/api/url": {
+      "post": {
+        "summary": "Fetch the picture at an address and show it",
+        "parameters": [
+          { "name": "url", "in": "query", "required": true, "schema": { "type": "string" }, "description": "http:// or https:// (https without checking the certificate)" },
+          { "$ref": "#/components/parameters/target" }, { "$ref": "#/components/parameters/seconds" }
+        ],
+        "responses": { "202": { "$ref": "#/components/responses/Taken" }, "400": { "$ref": "#/components/responses/Refused" } }
+      }
+    },
+    "/api/clear": {
+      "post": {
+        "summary": "Stop showing a pushed picture (target=now), or forget the idle picture (target=idle)",
+        "parameters": [ { "$ref": "#/components/parameters/target" } ],
+        "responses": { "202": { "$ref": "#/components/responses/Taken" } }
+      }
+    },
+    "/api/brightness": {
+      "post": {
+        "summary": "Set the brightness; 0 turns the LEDs off",
+        "parameters": [ { "name": "value", "in": "query", "required": true, "schema": { "type": "integer", "minimum": 0, "maximum": 100 } } ],
+        "responses": { "202": { "$ref": "#/components/responses/Taken" }, "400": { "$ref": "#/components/responses/Refused" } }
+      }
+    },
+    "/api/player": {
+      "post": {
+        "summary": "Choose the media player of Home Assistant that the panel follows",
+        "parameters": [ { "name": "entity", "in": "query", "required": true, "schema": { "type": "string", "examples": ["media_player.living_room", ""] }, "description": "Empty: none" } ],
+        "responses": { "202": { "$ref": "#/components/responses/Taken" }, "400": { "$ref": "#/components/responses/Refused" } }
+      }
+    },
+    "/api/frame.bmp": {
+      "get": {
+        "summary": "What the LEDs show now, as a BMP of 32 by 32",
+        "responses": { "200": { "description": "The picture", "content": { "image/bmp": {} } } }
+      }
+    },
+    "/api/openapi.json": { "get": { "summary": "This description", "responses": { "200": { "description": "OpenAPI 3.1" } } } },
+    "/image": { "get": { "summary": "A page to send a picture from a phone or computer", "responses": { "200": { "description": "HTML" } } } }
+  },
+  "components": {
+    "parameters": {
+      "target": { "name": "target", "in": "query", "schema": { "type": "string", "enum": ["now", "idle"], "default": "now" }, "description": "now: show it now. idle: keep it (in flash, up to 48 frames) for when nothing plays." },
+      "seconds": { "name": "seconds", "in": "query", "schema": { "type": "integer", "minimum": 0 }, "description": "For target=now: how long it shows; 0 until the next cover. Without it: the setting Show a pushed picture for." }
+    },
+    "responses": {
+      "Taken": { "description": "Taken; the result is in /api/state, last_picture", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Answer" } } } },
+      "Refused": { "description": "Refused, and why", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Answer" } } } }
+    },
+    "schemas": {
+      "Answer": { "type": "object", "properties": { "ok": { "type": "boolean" }, "message": { "type": "string" } } },
+      "State": {
+        "type": "object",
+        "properties": {
+          "version": { "type": "string" }, "player": { "type": "string" }, "state": { "type": "string", "description": "As Home Assistant says it: playing, paused, idle, off, none, ..." },
+          "title": { "type": "string" }, "artist": { "type": "string" }, "album": { "type": "string" },
+          "progress": { "type": ["number", "null"], "description": "0 to 1, or null" },
+          "cover": { "type": "boolean" }, "pushed": { "type": "boolean" }, "idle_picture_frames": { "type": "integer" },
+          "night": { "type": "boolean" }, "on": { "type": "boolean" }, "brightness": { "type": "integer" },
+          "last_picture": { "type": "string", "description": "What the last fetch or push did, with sizes, time and memory" },
+          "memory_free": { "type": "integer" }, "fps": { "type": "number" }
+        }
+      }
+    }
+  }
+}

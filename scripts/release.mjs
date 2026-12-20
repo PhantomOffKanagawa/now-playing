@@ -1,0 +1,73 @@
+// npm run release: the four files of a release, built and checked, in build/release-<version>. It publishes nothing; the Forgejo workflow
+// (.forgejo/workflows/release.yml) publishes them, and by hand they are uploaded to a release on Forgejo (docs/UPDATES.md).
+//   npm run release                    builds (signed when private/update-key.pem is there, unsigned otherwise), checks, copies
+//   npm run release -- --check         builds nothing: checks the files that are in build/
+//   npm run release -- --signed        refuses to make a release without the key
+// Words after -- that are not these go on to npm run esphome (such as --updates <address>).
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
+import { FLASH, ROOM, SPARE } from './esphome.mjs';
+import { FILE, root, TITLE, version } from './project.mjs';
+import { KEY, mustNotHold, programOf, publicHalf, signedProgram } from './sign.mjs';
+
+/** The names of the four files. */
+export const releaseNames = () => ({ usb: FILE + '.uf2', update: FILE + '.bin.gz', sum: FILE + '.bin.gz.md5', manifest: FILE + '.json' });
+
+/** What is wrong with the files of a release in `dir`, as sentences; none: they can go out. `pem`: the key that has to have signed the update,
+ *  or empty for an unsigned release. `wanted`: the version they have to be. */
+export function releaseProblems(dir, pem, wanted, names = releaseNames()) {
+  const wrong = [], at = f => join(dir, f);
+  for (const f of Object.values(names)) if (!existsSync(at(f))) wrong.push(`${f} is missing`);
+  if (wrong.length) return wrong;
+  const usb = readFileSync(at(names.usb)), update = readFileSync(at(names.update)); let manifest;
+  try { manifest = JSON.parse(readFileSync(at(names.manifest), 'utf8')); } catch { return [`${names.manifest} is not JSON`]; }
+  const build = manifest.builds?.[0], ota = build?.ota, md5 = createHash('md5').update(update).digest('hex');
+  if (manifest.version !== wanted) wrong.push(`${names.manifest} announces version ${manifest.version}, and package.json says ${wanted}`);
+  if (!/^\d+\.\d+\.\d+$/.test(String(manifest.version))) wrong.push(`${manifest.version} is no version of three numbers`);
+  if (build?.chipFamily !== 'RP2040') wrong.push(`${names.manifest} is not for this chip`);
+  if (ota?.path !== names.update) wrong.push(`${names.manifest} names ${ota?.path} as the update, not ${names.update}: the panel looks for it beside the manifest`);
+  if (readFileSync(at(names.sum), 'utf8').trim() !== md5) wrong.push(`${names.sum} is not the checksum of ${names.update}`);
+  if (ota?.md5 !== md5) wrong.push(`${names.manifest} holds another checksum than ${names.update} has: they are not from the same build`);
+  if (pem && !signedProgram(update, pem)) wrong.push(`${names.update} is not signed with the key ${publicHalf(pem).name}`);
+  if (update.length > ROOM - SPARE) wrong.push(`${names.update} has ${update.length >> 10} KB, and a panel has room for ${(ROOM - SPARE) >> 10}`);
+  let program = null; try { program = gunzipSync(programOf(update)); } catch { wrong.push(`${names.update} does not unpack`); }
+  if (program) {
+    if (program.length > FLASH - ROOM) wrong.push(`the program has ${program.length >> 10} KB, and a panel has room for ${(FLASH - ROOM) >> 10}`);
+    if (!program.includes(Buffer.from(wanted + '\0'))) wrong.push(`the program does not say that it is version ${wanted}`);
+    const leaks = mustNotHold(program); if (leaks.length) wrong.push(`the program holds what must not leave the house (${leaks.join(', ')})`);
+  }
+  if (usb.length % 512 || usb.length < 512 || usb.readUInt32LE(0) !== 0x0A324655) wrong.push(`${names.usb} is no UF2 file`);
+  return wrong;
+}
+
+/** The text of a release on Forgejo. */
+export function releaseNotes(now, signedWith) {
+  const n = releaseNames();
+  return [
+    `${TITLE} ${now} for the Pimoroni Cosmic Unicorn.`, '',
+    `- **${n.usb}**: the first install, over USB. Hold BOOTSEL on the back of the panel while you plug it in, and copy this file onto the drive that appears.`,
+    `- **${n.update}**: an update over Wi-Fi from Home Assistant (ESPHome dashboard: Install > Manual download is not needed; see docs/UPDATES.md).`,
+    `- **${n.manifest}** and **${n.sum}**: what a panel reads when its Update address points at this release.`, '',
+    signedWith ? `The update is signed with the key \`${signedWith}\`: a panel that holds that key takes only files signed with it.`
+      : '**This release is not signed.** The repository had no signing key (secret UPDATE_KEY), so a panel built from it installs any update it is offered. Do not give such a panel away.',
+  ].join('\n');
+}
+
+if (import.meta.filename === process.argv[1]) try {
+  const args = process.argv.slice(2), only = args.includes('--check'), needKey = args.includes('--signed'), more = args.filter(a => a !== '--check' && a !== '--signed');
+  const built = join(root, 'build'), names = releaseNames(), now = version(), keyFile = more.includes('--key') ? more[more.indexOf('--key') + 1] : KEY, pem = existsSync(keyFile) ? readFileSync(keyFile, 'utf8') : '';
+  for (const no of ['--hotspot-password', '--player', '--home-assistant', '--new-key', '--version', '--gift']) if (more.includes(no)) throw new Error(`A release is not built with ${no}.`);
+  if (needKey && !pem) throw new Error(`--signed: there is no ${keyFile}.`);
+  if (!only) { const r = spawnSync(process.execPath, [join(root, 'scripts/esphome.mjs'), ...more], { stdio: 'inherit' }); if (r.status !== 0) throw new Error('Nothing was built, so there is no release.'); }
+  const wrong = releaseProblems(built, pem, now);
+  if (wrong.length) throw new Error(`These files are no release:\n- ${wrong.join('\n- ')}`);
+  const to = join(built, 'release-' + now); mkdirSync(to, { recursive: true }); for (const f of Object.values(names)) cpSync(join(built, f), join(to, f));
+  writeFileSync(join(to, 'notes.md'), releaseNotes(now, pem ? publicHalf(pem).name : '') + '\n');
+  const sum = f => createHash('sha256').update(readFileSync(join(to, f))).digest('hex').slice(0, 16);
+  console.log(`\nVersion ${now}, in build/release-${now}:`); for (const f of Object.values(names)) console.log(`  ${f.padEnd(36)} ${String(readFileSync(join(to, f)).length >> 10).padStart(5)} KB  sha256 ${sum(f)}...`);
+  console.log(pem ? `Signed with the key ${publicHalf(pem).name}.` : 'NOT signed: there is no key. The release notes say so.');
+  console.log('Nothing is published. The Forgejo workflow publishes a release when the version in package.json rises on main (docs/UPDATES.md).');
+} catch (e) { console.error(e.message); process.exit(1); }

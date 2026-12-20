@@ -1,0 +1,15 @@
+{
+  "name": "now-playing",
+  "version": "0.1.0",
+  "description": "The cover of what plays, on a 32x32 LED panel: ESPHome firmware for the Pimoroni Cosmic Unicorn",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20.11" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "preview": "node scripts/preview.mjs",
+    "esphome": "node scripts/esphome.mjs",
+    "release": "node scripts/release.mjs"
+  }
+}

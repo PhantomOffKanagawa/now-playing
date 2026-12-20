@@ -1,0 +1,112 @@
+# How Now Playing works
+
+## Two cores
+
+The RP2040 has two cores, and they never wait for each other.
+
+- **The second core** draws, about 60 times a second: it takes the newest scene and pictures, renders them (`Screen` in `screen.h`), fades
+  between them in linear light, and sends the result to the LEDs through Pimoroni's driver. It also reads the keys and the light sensor.
+  Its loop is `Panel::turn()` in `panel.cpp`; nothing in it touches the network, the flash or ESPHome.
+- **The first core** runs ESPHome: Wi-Fi, the API to Home Assistant, the web server, and everything this firmware adds (`artpanel.cpp`).
+  It fetches and decodes covers in steps between ESPHome's other work (`fetch.cpp`).
+
+They hand things over without locks, because the Cortex-M0+ has no atomic instructions: a mailbox for a new picture (one writer, one reader,
+a barrier between writing the picture and raising the flag), a sequence counter around the scene, and a ring of 16 entries for keys. A cover
+that arrives while the second core has not taken the last one simply waits one pass of the loop.
+
+A watchdog on the first core restarts the panel when the picture has not changed for 15 seconds (not while an update is written), and counts
+it in the sensor "Restarts after standing still".
+
+## Following a player (`sources.cpp`)
+
+ESPHome can subscribe to the state and attributes of any entity in Home Assistant, but it fixes the entity ID when it is built. Here the panel
+subscribes once, the first time a player is set, to `state`, `media_title`, `media_artist`, `media_album_name`, `entity_picture`,
+`media_position`, `media_position_updated_at`, `media_duration`, `volume_level` and `app_name`, all with one buffer of the panel's own as their
+entity ID. When another player is chosen, the buffer gets the new ID, ESPHome's stored length of it is updated, and every connected Home Assistant
+is sent the panel's subscriptions again; Home Assistant takes a new subscription at any time. Home Assistant sends an attribute only when it
+changes, `None` when it went away, and nothing for one that is missing when the subscription starts; the panel clears everything when the
+player changes.
+
+Two details reach into ESPHome's classes from outside (the one way C++ allows to name a private member): the API connection's index of the next
+subscription to send, and four members of the Wi-Fi component for the panel's own network. Both hold for ESPHome 2026.12.1, which the build pins.
+
+## A cover, from the player to the LEDs
+
+1. `entity_picture` changes. The address is made whole (`coverAddress()` in `media.h`): a relative one gets the Home Assistant address in
+   front, and Music Assistant's image proxy is asked for `size=160&fmt=jpeg`. The token in Home Assistant's proxy address is left out when the
+   panel compares addresses, so the same cover is not fetched twice.
+2. `fetch.cpp` checks that there is memory for it, connects (plain, or TLS without certificate checks when the address is HTTPS), and sends
+   the request. It then waits for the head of the answer without blocking (redirects are followed, chunked bodies are taken apart in place).
+3. The body flows into a **window** of 12 KB (`Window` in `stream.h`) while ESPHome goes on. A cover of Music Assistant (5 to 10 KB) is all
+   there before decoding begins. Once the window is full or the body complete, the picture is decoded in one go; whatever did not fit is read
+   from the network as the decoder needs it, while the window slides along and keeps 2 KB behind for decoders that step back.
+4. The decoder (`decode.cpp`) is chosen by the first bytes: JPEGDEC with its built-in scaling (1/2, 1/4 or 1/8, as long as the short side
+   stays at 64 pixels or more), PNGdec for PNG, and a GIF decoder of this project (LZW, interlacing, transparency, disposal, frame delays).
+   Rows go into `Shrink` (`color.h`), which adds each pixel to the LEDs it covers, weighted by exactly the area it covers, in linear light
+   (12 bits). Crop, fit or stretch decide which part of a picture that is not square fills the LEDs.
+5. The sums become colors: saturation (120% by default), a floor below which the LEDs stay dark (their dimmest steps flicker), white balance
+   (the Cosmic Unicorn's white is a little blue), then back to sRGB. An accent color is taken from the brightest saturated parts, for the clock and the bar.
+6. The picture goes into the mailbox; the second core fades to it.
+
+What is logged for each picture: the kind, size and scale, the bytes, the milliseconds, and free memory before, at the least, and after. The
+same line is the sensor "Last picture".
+
+## The idle picture
+
+A picture or GIF for when nothing plays is decoded once, frame by frame, into a file in LittleFS (`/idle`: `NPI1`, then for each frame its delay
+in milliseconds and 3072 bytes of LEDs), at most 48 frames (147 KB). It is written to `/idle.new` and renamed when complete, so a picture
+that fails leaves the old one. The first core reads one frame at a time and hands it over.
+
+## Deciding what to show
+
+`decide()` in `screen.h` turns the state (playing, paused, a cover or not, an idle picture or not, a pushed picture, night) and the settings into a
+scene: a base (cover, idle picture, clock, dark), a clock over it or not, a level, and the progress. It is pure and tested case by case.
+Night is by the clock (minutes of the day, across midnight), by the room's light (with 3 points of hysteresis), or both. Auto brightness maps
+the room's light, on the eye's scale, to between the least brightness and the light's own.
+
+## Settings
+
+Every setting is kept by name in a small text file (`/settings`, `settings.h`), written a few seconds after the last change, through a second
+file and a rename. Only what differs from the usual is kept, so a newer version's usual applies to what was never touched. ESPHome itself
+keeps only Wi-Fi and the key of Home Assistant. Every setting is an entity (`panel.yaml`), shown on ESPHome's web page, and readable and
+writable over the cable ([USB.md](USB.md)).
+
+## Memory
+
+Measured by the build (`build/size.json`, `arm-none-eabi-size`) and on this computer with the panel's own decoders (`npm test` prints them):
+
+| What | Bytes |
+|---|---|
+| RAM taken before the start (data + bss), of 256 KB (plus 8 KB for the stacks) | 153,688 (data 12,032, bss 141,656) |
+| of which: the panel object (pictures for both cores, the screen, the settings) | 24,896 |
+| of which: lwIP's buffers and heap | 60,917 |
+| of which: Pimoroni's driver (the LEDs' bit planes) | 17,668 |
+| Window for a download | 12,288 |
+| Decoding a JPEG of any size (`Shrink` 16 KB, the frame, JPEGDEC 18 KB) | 37,408 |
+| Decoding a PNG (PNGdec holds zlib's 32 KB window) | 67,784 to 68,264 |
+| Decoding a GIF (two canvases for disposal, the LZW tables) | 42,394 (64x64) to 42,574 (100x100) |
+| A TLS connection (BearSSL, measured in the sister project Tidepool) | about 27,500 |
+| Program (flash), of 1,020 KB | 877,080 |
+| An update (compressed), of 704 KB | 595,378 |
+
+So about 100 KB are left for the heap before ESPHome connects; Wi-Fi, the API connection to Home Assistant and the web server take part of
+that at run time. A cover over plain HTTP needs about 50 KB at once (window and JPEG decoder) and gives it back after. The firmware checks
+before each download (`fetch.cpp`: 58 KB for plain HTTP, 88 KB for HTTPS) and says "only N KB of memory free" instead of trying; a PNG
+that does not fit fails with "no memory for the PNG decoder". **The free memory on a running panel has not been measured yet**: the panel logs it at
+the start, once a minute and with every picture, and reports it as the sensors "Memory free" and "Least memory free". Look at those first if
+covers fail.
+
+## Flash
+
+2 MB: the program (up to 1,020 KB), then LittleFS (1,024 KB) with the settings, the idle picture (twice while it is replaced) and room for a
+compressed update of up to 704 KB. Never change this split once panels are out: a store that begins elsewhere is an empty one.
+
+## Files
+
+| Where | What |
+|---|---|
+| `firmware/panel.yaml` | ESPHome: entities, the API, updates, Wi-Fi, scripts for the keys |
+| `firmware/components/artpanel/` | The component. `panel.*`, `screen.h`, `color.h`, `font.h`, `decode.*`, `stream.h`, `media.h`, `settings.h`, `hotspot.h`, `usb.h`, `verify.h` compile on a computer too and are tested there; `artpanel.*`, `fetch.*`, `sources.cpp`, `api.cpp`, `portal.*`, `usb_port.cpp`, `verify.cpp` and `board_cosmic_unicorn.cpp` need the chip |
+| `scripts/esphome.mjs` | Fetches ESPHome and Pimoroni's repository in fixed versions, stages everything in `firmware/gen`, builds, signs, checks |
+| `tools/preview.cpp` | The preview: the panel's code on this computer, writing a PNG |
+| `test/` | `npm test`: the firmware's code on this computer, signatures, the preview, and agreements between files |

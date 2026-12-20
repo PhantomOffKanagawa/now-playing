@@ -1,0 +1,211 @@
+// What the firmware decides without its hardware, compiled for this computer (test/core.test.mjs): the player's attributes, cover addresses,
+// HTTP answers, the sliding window, the decoders on real files, the shrink to 32x32, what the screen shows when, the settings, night, and the
+// panel's two cores handing over pictures and keys. Each check is a word on the command line; it prints what failed and exits with 1.
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+#include "decode.h"
+#include "media.h"
+#include "panel.h"
+#include "stream.h"
+
+using namespace esphome::artpanel;
+namespace host { extern uint32_t now, down; extern uint8_t picture[32 * 32 * 3]; extern int shows; extern float bright; extern void (*begin)(); extern void (*turn)(); }
+
+static int failed = 0;
+#define CHECK(c) do { if (!(c)) { printf("%s:%d: %s\n", __FILE__, __LINE__, #c); failed = 1; } } while (0)
+static const char *fixtures = "test/fixtures";
+
+static bool near(float a, float b, float e = .01f) { return fabsf(a - b) <= e; }
+
+static void media() {
+  Media m; CHECK(!m.active());
+  CHECK(m.set(STATE, "playing", 0) && m.playing() && m.active());
+  CHECK(m.set(TITLE, "A song", 0)); CHECK(!m.set(TITLE, "A song", 0));
+  CHECK(!m.set(VOLUME, "0.5", 0));  // the volume changes nothing the LEDs show
+  CHECK(m.set(TITLE, "None", 0) && m.value[TITLE].empty());  // Home Assistant sends None for an attribute that went away
+  m.set(STATE, "paused", 0); CHECK(m.paused() && m.active() && !m.playing());
+  m.set(STATE, "idle", 0); CHECK(!m.active());
+  // Progress: from media_position, media_position_updated_at and the clock; without a clock from when the position arrived.
+  m.set(STATE, "playing", 0); m.set(DURATION, "200", 0); m.set(POSITION, "50", 1000); m.set(POSITION_AT, "2026-12-20T10:00:00+00:00", 1000);
+  const double at = isoSeconds("2026-12-20T10:00:00+00:00"); CHECK(near((float) (at - 1797760800.0), 0));
+  CHECK(near(m.progress(at + 50, 1000), .5f)); CHECK(near(m.progress(0, 21000), .35f)); CHECK(near(m.progress(at + 1000, 0), 1));
+  CHECK(near((float) (isoSeconds("2026-12-20 11:00:00.250+01:00") - at), .25f, .001f));
+  m.set(STATE, "paused", 0); CHECK(near(m.progress(at + 50, 99000), .25f));  // paused: where it stopped
+  m.set(DURATION, "None", 0); CHECK(m.progress(at, 0) < 0);
+}
+
+static void addresses() {
+  Url u;
+  CHECK(u.parse("http://192.168.1.10:8123/api/media_player_proxy/media_player.x?token=a&cache=b") && !u.secure && !strcmp(u.host, "192.168.1.10") && u.port == 8123 && u.path == "/api/media_player_proxy/media_player.x?token=a&cache=b");
+  CHECK(u.parse("https://i.scdn.co/image/ab67") && u.secure && u.port == 443 && u.path == "/image/ab67");
+  CHECK(u.parse("http://host?x=1") && u.path == "/?x=1"); CHECK(u.parse("http://host#frag") && u.path == "/");
+  CHECK(!u.parse("ftp://host/")); CHECK(!u.parse("http://[::1]/")); CHECK(!u.parse("http://user@host/")); CHECK(!u.parse("http://host:99999/")); CHECK(!u.parse("http://host/a b"));
+  const std::string ha = "http://192.168.1.10:8123";
+  CHECK(coverAddress(ha + "/", "/api/media_player_proxy/media_player.kitchen?token=T1&cache=c1") == ha + "/api/media_player_proxy/media_player.kitchen?token=T1&cache=c1");
+  CHECK(coverAddress("", "/api/media_player_proxy/media_player.kitchen?token=T").empty());  // the address of Home Assistant is not set
+  CHECK(coverAddress(ha, "").empty()); CHECK(coverAddress(ha, "data:image/png;base64,xx").empty());
+  // Music Assistant's image proxy: asked for 160 pixels as JPEG, also when it named another size.
+  CHECK(coverAddress(ha, "http://192.168.1.20:8097/imageproxy/0123abcd?size=512&fmt=png") == "http://192.168.1.20:8097/imageproxy/0123abcd?size=160&fmt=jpeg");
+  CHECK(coverAddress(ha, "http://ma:8097/imageproxy/0123abcd") == "http://ma:8097/imageproxy/0123abcd?size=160&fmt=jpeg");
+  CHECK(sameCover(ha + "/api/media_player_proxy/m?token=T1&cache=c1") == sameCover(ha + "/api/media_player_proxy/m?token=T2&cache=c1"));
+  CHECK(sameCover(ha + "/api/media_player_proxy/m?token=T1&cache=c1") != sameCover(ha + "/api/media_player_proxy/m?token=T1&cache=c2"));
+  CHECK(withParameter("http://a/b?x=1&size=3&y=2", "size", "160") == "http://a/b?x=1&size=160&y=2");
+}
+
+static void http() {
+  Head h; const char *lines[] = {"HTTP/1.1 200 OK", "Content-Type: image/jpeg", "content-length: 1234", "Transfer-Encoding: chunked", ""};
+  for (const char *l : lines) h.line(l);
+  CHECK(h.done && h.status == 200 && h.length == 1234 && h.chunked && h.type == "image/jpeg");
+  Head r; r.line("HTTP/1.1 302 Found"); r.line("Location: /elsewhere"); r.line(""); CHECK(r.status == 302 && r.location == "/elsewhere");
+  Head bad; bad.line("garbage"); CHECK(bad.done && bad.status < 0);
+  // A chunked body, split at every possible place, comes out whole.
+  const std::string body = "5\r\nhello\r\n7;ext=1\r\n, world\r\n0\r\n\r\n";
+  for (size_t cut = 0; cut <= body.size(); cut++) {
+    Dechunk d; std::string out, a = body.substr(0, cut), b = body.substr(cut);
+    std::vector<uint8_t> x(a.begin(), a.end()), y(b.begin(), b.end());
+    out.append((char *) x.data(), d.take(x.data(), (int) x.size())); out.append((char *) y.data(), d.take(y.data(), (int) y.size()));
+    CHECK(out == "hello, world" && d.ended() && !d.broken());
+  }
+  Dechunk broken; uint8_t junk[] = "zz\r\n"; broken.take(junk, 4); CHECK(broken.broken());
+}
+
+/** A feed that gives a few bytes at a time, or LATER while `later` says so. */
+struct Bytes : Feed {
+  std::vector<uint8_t> data; size_t at = 0; int step = 300; bool later = false, fail = false;
+  int pull(uint8_t *to, int most) override {
+    if (later) return LATER;
+    if (fail && at > data.size() / 2) return -1;
+    int n = (int) std::min<size_t>(data.size() - at, (size_t) std::min(most, step)); memcpy(to, data.data() + at, n); at += n; return n;
+  }
+};
+
+static void window() {
+  Bytes f; for (int i = 0; i < 50000; i++) f.data.push_back((uint8_t) (i * 7 + i / 256));
+  uint8_t mem[8192]; Window w(mem, sizeof mem, &f, (long) f.data.size());
+  f.later = true; CHECK(w.prefill(4096) == 0 && !w.ended());  // nothing there yet: no waiting, no end
+  f.later = false; int got = 0; while (!w.full()) got += w.prefill(1000); CHECK(got == 8192 && f.at == 8192 && w.waited() == 0);
+  // Reads forward with small steps back, as the decoders do; everything comes out as it was.
+  uint8_t buf[700]; bool same = true;
+  for (long at = 0; at < 50000; at += 600) { const long from = at > 100 ? at - 100 : at; const int n = w.read(from, buf, 700); for (int i = 0; i < n; i++) same = same && buf[i] == f.data[from + i]; if (n <= 0) same = false; }
+  CHECK(same); CHECK(w.waited() == 50000 - 8192);
+  CHECK(w.read(100, buf, 10) == -1);  // slid past it
+  CHECK(w.read(49990, buf, 100) == 10); CHECK(w.read(50000, buf, 10) == 0);
+  Bytes g; g.data.assign(30000, 1); g.fail = true; uint8_t m2[4096]; Window v(m2, sizeof m2, &g, 30000); long at = 0; int n; while ((n = v.read(at, buf, 512)) > 0) at += n; CHECK(n == -1 && v.failed() && at < 30000);
+}
+
+struct Frames { std::vector<std::vector<uint8_t>> rgb; std::vector<uint32_t> ms; };
+static bool keep(void *user, const uint8_t *rgb, uint32_t ms, int) { auto &f = *static_cast<Frames *>(user); f.rgb.emplace_back(rgb, rgb + BYTES); f.ms.push_back(ms); return true; }
+static std::vector<uint8_t> file(const char *name) { std::string p = std::string(fixtures) + "/" + name; FILE *f = fopen(p.c_str(), "rb"); std::vector<uint8_t> d; if (!f) { printf("no %s\n", p.c_str()); failed = 1; return d; } int c; while ((c = fgetc(f)) != EOF) d.push_back((uint8_t) c); fclose(f); return d; }
+/** Decodes a fixture through a window of 12 KB fed 700 bytes at a time, as the panel does. */
+static Decoded decodeFile(const char *name, Frames &out, Look look = Look()) {
+  Bytes f; f.data = file(name); f.step = 700; static uint8_t mem[12 * 1024]; Window w(mem, sizeof mem, &f, (long) f.data.size());
+  const Decoded d = decodePicture(w, look, keep, &out);
+  printf("  %s: %s %s %dx%d scale 1/%d, %d frame(s), %ld bytes of memory, %ld bytes waited for%s%s\n", name, d.ok ? "ok" : "refused", kindName(d.kind), d.width, d.height, d.scale, d.frames, d.memory, w.waited(), d.ok ? "" : ": ", d.why);
+  return d;
+}
+static const uint8_t *px(const std::vector<uint8_t> &rgb, int x, int y) { return &rgb[(y * W + x) * 3]; }
+
+static void decoding() {
+  { Frames f; const Decoded d = decodeFile("cover-640.jpg", f); CHECK(d.ok && d.kind == Kind::JPEG && d.width == 640 && d.scale == 8 && f.rgb.size() == 1); CHECK(d.memory < 48 * 1024); }
+  { Frames f; const Decoded d = decodeFile("cover-300.jpg", f); CHECK(d.ok && d.scale == 4); }
+  { Frames f; const Decoded d = decodeFile("cover-64.jpg", f); CHECK(d.ok && d.scale == 1); }
+  { Frames f; const Decoded d = decodeFile("progressive.jpg", f); CHECK(!d.ok && strlen(d.why) > 0); }
+  { Frames f; Look l; l.fit = Fit::FIT; l.background[0] = l.background[1] = l.background[2] = 0; const Decoded d = decodeFile("alpha.png", f, l); CHECK(d.ok && d.kind == Kind::PNG && d.width == 120 && d.height == 80);
+    if (d.ok) { const uint8_t *top = px(f.rgb[0], 16, 1); CHECK(top[0] + top[1] + top[2] == 0); }  // fit: 120x80 leaves bars above and below
+    CHECK(d.memory < 80 * 1024); }
+  { Frames f; const Decoded d = decodeFile("deep.png", f); CHECK(!d.ok); }
+  { Frames f; const Decoded d = decodeFile("pixel16.png", f); CHECK(d.ok && d.width == 16); }
+  { Frames f; Look l; l.frames = 10; const Decoded d = decodeFile("three.gif", f, l); CHECK(d.ok && d.kind == Kind::GIF && d.frames == 3 && f.rgb.size() == 3);
+    if (f.rgb.size() == 3) { CHECK(px(f.rgb[0], 10, 10)[0] > 200 && px(f.rgb[0], 10, 10)[2] < 40); CHECK(px(f.rgb[1], 10, 10)[1] > 200); CHECK(px(f.rgb[2], 10, 10)[2] > 200); CHECK(f.ms[0] == 200); }
+    CHECK(d.memory < 64 * 1024); }
+  { Frames f; Look l; l.frames = 1; const Decoded d = decodeFile("three.gif", f, l); CHECK(d.ok && f.rgb.size() == 1); }  // a cover takes the first frame only
+  { Frames f; const Decoded d = decodeFile("interlaced.gif", f); CHECK(d.ok); if (d.ok) { CHECK(px(f.rgb[0], 4, 16)[0] > 200); CHECK(px(f.rgb[0], 27, 16)[0] < 40); } }
+  { Frames f; Bytes b; b.data.assign(100, 0x42); uint8_t m[4096]; Window w(m, sizeof m, &b, 100); const Decoded d = decodePicture(w, Look(), keep, &f); CHECK(!d.ok && d.kind == Kind::UNKNOWN); }
+  // Truncated: half a JPEG fails or decodes, but never hangs or reads past the end.
+  { Frames f; Bytes b; b.data = file("cover-300.jpg"); b.data.resize(b.data.size() / 2); uint8_t m[8192]; Window w(m, sizeof m, &b, (long) b.data.size()); decodePicture(w, Look(), keep, &f); CHECK(true); }
+}
+
+static void shrinking() {
+  // One color in is the same color out, also through the shrink's linear light; crop of a wide picture keeps its middle.
+  Shrink s; CHECK(s.begin(100, 50, Fit::CROP)); std::vector<uint8_t> row(100 * 3);
+  for (int y = 0; y < 50; y++) { for (int x = 0; x < 100; x++) { row[x * 3] = x < 25 || x >= 75 ? 0 : 200; row[x * 3 + 1] = 100; row[x * 3 + 2] = 50; } s.row(y, 0, row.data(), 100, 3); }
+  uint8_t out[BYTES]; Tune flat; flat.saturation = 1; flat.floor = 0; flat.blue = 1; s.finish(out, flat);
+  CHECK(out[(16 * 32 + 16) * 3] > 190 && out[(16 * 32 + 16) * 3 + 1] > 90 && out[(16 * 32 + 16) * 3 + 1] < 110);
+  CHECK(out[(16 * 32 + 0) * 3] > 190);  // cropped to the middle 50x50: the dark sides are gone
+  Shrink t; CHECK(t.begin(100, 50, Fit::FIT)); for (int y = 0; y < 50; y++) t.row(y, 0, row.data(), 100, 3); uint8_t bg[3] = {1, 2, 3}; t.finish(out, flat, bg);
+  CHECK(out[0] == 1 && out[1] == 2 && out[2] == 3); CHECK(out[(16 * 32 + 16) * 3] > 190);
+  // Halfway between black and white in linear light is brighter than 128 in sRGB.
+  Shrink g; g.begin(64, 1, Fit::STRETCH); uint8_t bw[64 * 3]; for (int i = 0; i < 64 * 3; i++) bw[i] = (i / 3) % 2 ? 255 : 0; g.row(0, 0, bw, 64, 3); g.finish(out, flat);
+  CHECK(out[(16 * 32 + 16) * 3] > 170 && out[(16 * 32 + 16) * 3] < 200);  // about 188
+  uint8_t a[3]; accentOf(out, a); CHECK(a[0] + a[1] + a[2] > 0);
+}
+
+static void deciding() {
+  const auto scene = [](State s) { Scene sc; sc.progress = .5f; decide(s, sc); return sc; };
+  State s; s.playing = true; s.haveCover = true;
+  CHECK(scene(s).base == Base::COVER && !scene(s).clockOver && scene(s).progress == .5f);
+  s.clockAlways = true; CHECK(scene(s).clockOver); s.clockAlways = false;
+  s.playing = false; s.paused = true; CHECK(scene(s).base == Base::COVER && scene(s).clockOver);  // paused: the cover with a clock
+  s.whenPaused = State::PAUSED_DIM; CHECK(scene(s).level < .5f); s.whenPaused = State::PAUSED_CLOCK; CHECK(scene(s).base == Base::CLOCK && scene(s).progress < 0);
+  State idle; CHECK(scene(idle).base == Base::CLOCK);
+  idle.idle = State::IDLE_IMAGE; CHECK(scene(idle).base == Base::CLOCK); idle.haveImage = true; CHECK(scene(idle).base == Base::IMAGE);
+  idle.idle = State::IDLE_DARK; CHECK(scene(idle).base == Base::DARK);
+  State night = s; night.paused = false; night.playing = true; night.night = true; night.atNight = State::NIGHT_CLOCK; CHECK(scene(night).base == Base::CLOCK);
+  night.atNight = State::NIGHT_DIM; CHECK(scene(night).base == Base::COVER);
+  State pushed; pushed.pushed = true; pushed.haveCover = true; pushed.night = true; pushed.atNight = State::NIGHT_DARK; CHECK(scene(pushed).base == Base::COVER && scene(pushed).progress < 0);  // what somebody pushed shows, also at night
+  CHECK(atNight(23 * 60, 22 * 60, 7 * 60) && atNight(3 * 60, 22 * 60, 7 * 60) && !atNight(12 * 60, 22 * 60, 7 * 60) && !atNight(5, 0, 0) && atNight(13 * 60, 12 * 60, 14 * 60));
+  CHECK(near(roomBrightness(NAN, .1f, .8f), .8f) && near(roomBrightness(0, .1f, .8f), .1f) && near(roomBrightness(100, .1f, .8f), .8f) && roomBrightness(25, .1f, .8f) > .1f);
+}
+
+static void settings() {
+  Settings s; CHECK(s.number("brightness") == 50 && s.text("player").empty() && std::isnan(s.number("nothing")));
+  CHECK(s.set("player", std::string("media_player.kitchen")) && !s.set("player", std::string("media_player.kitchen")));
+  CHECK(s.set("brightness", 30.f) && !s.set("brightness", 300.f));  // a number that is not believed changes nothing
+  CHECK(s.set("home-assistant", std::string("http://a:8123\nfreezes=99")));  // a text cannot start a line of its own
+  Settings t; const std::string f = s.write() + "from-a-newer-version=1\n"; CHECK(t.read(f.data(), f.size()));
+  CHECK(t.text("player") == "media_player.kitchen" && t.number("brightness") == 30 && t.number("freezes") == 0);
+  CHECK(t.write().find("from-a-newer-version=1") != std::string::npos);
+  Settings u; u.usually("face", std::string("analog")); CHECK(u.text("face") == "analog"); CHECK(!u.read("junk", 4));
+  Erase e; uint32_t now = 0; CHECK(e.step(false, true, false, now) == 0); CHECK(e.step(false, true, false, now += 1600) == 10);
+  int left = 10; while (left > 0) left = e.step(false, true, false, now += 500); CHECK(left == -1);
+  Erase stop; stop.step(true, false, false, 0); CHECK(stop.step(false, false, true, 100) == 0);  // after the button any key stops it
+}
+
+class Host : public Panel {
+ public:
+  int restarts = 0; std::string said_;
+ protected:
+  void restart() override { restarts++; } void forget() override {} void said(char, const char *t) override { said_ += t; said_ += '\n'; }
+};
+
+static void panel() {
+  static Host p; p.hotspot("Now Playing", ""); p.start(); CHECK(host::begin && host::turn); host::begin();
+  p.recall(); p.keep("player", std::string("media_player.den"));
+  // A cover goes from the first core to the second in the mailbox, and the screen fades to it.
+  uint8_t red[BYTES]; for (int i = 0; i < BYTES; i += 3) { red[i] = 220; red[i + 1] = 10; red[i + 2] = 10; }
+  CHECK(p.cover(red)); CHECK(!p.cover(red));  // not taken yet
+  Scene sc; State st; st.playing = true; st.haveCover = true; decide(st, sc); sc.fade = 400; p.scene(sc); p.level(1);
+  for (int i = 0; i < 40; i++) { host::turn(); p.work(JOINED); }
+  CHECK(p.cover(red));  // taken
+  CHECK(host::picture[(16 * 32 + 16) * 3] > 150 && host::picture[(16 * 32 + 16) * 3 + 1] < 60);
+  // Keys pressed on the second core arrive once on the first.
+  host::down = KEY_B; host::turn(); host::now += 20; host::down = 0; host::turn(); host::now += 20; host::turn();
+  CHECK(p.keys() == KEY_B); CHECK(p.keys() == 0);
+  // The settings are written a few seconds after the last change, and read back after a restart.
+  for (int i = 0; i < 300; i++) { host::now += 20; p.work(JOINED); }
+  static Host q; q.hotspot("Now Playing", ""); q.start(); CHECK(q.kept_text("player") == "media_player.den");
+  CHECK(p.restarts == 0);
+}
+
+int main(int argc, char **argv) {
+  if (argc < 2) { puts("usage: core <check> [fixtures]"); return 2; }
+  if (argc > 2) fixtures = argv[2];
+  const std::string c = argv[1];
+  if (c == "media") media(); else if (c == "addresses") addresses(); else if (c == "http") http(); else if (c == "window") window();
+  else if (c == "decode") decoding(); else if (c == "shrink") shrinking(); else if (c == "decide") deciding(); else if (c == "settings") settings();
+  else if (c == "panel") panel(); else { printf("no check %s\n", argv[1]); return 2; }
+  return failed;
+}

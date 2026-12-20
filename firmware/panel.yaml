@@ -1,0 +1,195 @@
+# Now Playing on a Pimoroni Cosmic Unicorn: npm run esphome. Home Assistant finds it by itself.
+# Wi-Fi: over USB from https://web.esphome.io (Chrome or Edge), or with the panel's own network "Now Playing" when it knows none; the LEDs show its password.
+substitutions:
+  name: now-playing
+  friendly_name: Now Playing
+  version: 0.0.0 # npm run esphome gives the one of package.json
+  updates: "" # where newer versions are announced until somebody writes another address into Update address; empty: nowhere (npm run esphome -- --updates <address>). The release repository is private for now: see docs/UPDATES.md
+  hotspot: Now Playing # the network the panel opens while it has no Wi-Fi; the LEDs then say this name
+  hotspot_password: "" # empty: every panel makes its own password and shows it on its LEDs. Otherwise 8 to 63 letters, the same for every panel with this program (npm run esphome -- --hotspot-password <words>)
+  player: "" # the media player to follow at first, such as media_player.living_room (npm run esphome -- --player <entity>); usually chosen later in Home Assistant
+  home_assistant: "" # how the panel reaches Home Assistant for covers, such as http://192.168.1.10:8123 (npm run esphome -- --home-assistant <address>)
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  name_add_mac_suffix: true
+  project: { name: phantomoffkanagawa.now-playing, version: "${version}" } # Home Assistant shows it, and Update compares it with the newest one
+  on_boot: # last of all. The settings are kept by name in a file (panel.h, settings.h) and are shown here; ESPHome itself keeps only Wi-Fi and the key of Home Assistant
+    priority: -200
+    then:
+      - lambda: |-
+          auto &p = *id(np);
+          p.usually("player", std::string("${player}")); p.usually("home-assistant", std::string("${home_assistant}")); p.usually("updates", std::string("${updates}"));
+          p.usually("face", std::string("large")); p.usually("over-face", std::string("corner")); p.usually("clock-color", std::string("from the cover"));
+          p.usually("idle", std::string("clock")); p.usually("paused", std::string("cover with clock")); p.usually("night", std::string("off")); p.usually("night-does", std::string("dim")); p.usually("fit", std::string("crop"));
+          p.recall();
+          const auto s = [&](select::Select *e, const char *name) { const auto at = e->index_of(p.kept_text(name)); if (at.has_value()) e->publish_state(*at); };
+          s(id(face), "face"); s(id(over_face), "over-face"); s(id(clock_color), "clock-color"); s(id(idle), "idle"); s(id(paused), "paused"); s(id(night), "night"); s(id(night_does), "night-does"); s(id(fit), "fit");
+          const auto n = [&](number::Number *e, const char *name) { e->publish_state(p.kept(name)); };
+          n(id(least_brightness), "least-brightness"); n(id(night_brightness), "night-brightness"); n(id(night_light), "night-light"); n(id(saturation), "saturation"); n(id(fade), "fade"); n(id(pushed_for), "pushed-for");
+          const auto w = [&](switch_::Switch *e, const char *name) { e->publish_state(p.kept(name) > 0); };
+          w(id(auto_brightness), "auto-brightness"); w(id(clock_always), "clock-always"); w(id(hours24), "hours24"); w(id(words), "words"); w(id(progress), "progress"); w(id(keys_control), "keys-control"); w(id(local_api), "local-api");
+          id(player).publish_state(p.kept_text("player")); id(ha_address).publish_state(p.kept_text("home-assistant")); id(update_from).publish_state(p.kept_text("updates"));
+          p.player(p.kept_text("player")); p.update_address(p.kept_text("updates"));
+          const int from = (int) p.kept("night-from"), to = (int) p.kept("night-to");
+          id(night_from).make_call().set_time(from / 60, from % 60, 0).perform(); id(night_to).make_call().set_time(to / 60, to % 60, 0).perform();
+          auto light = id(leds).make_call(); light.set_state(p.kept("lit") > 0); light.set_brightness(p.kept("brightness") / 100); light.set_transition_length(0); light.perform();
+          id(version_now).publish_state(ESPHOME_PROJECT_VERSION);
+  platformio_options:
+    board_build.f_cpu: 200000000L
+    board_build.filesystem_size: ${update_room} # a new version waits here, compressed, beside the settings and the idle picture
+
+rp2:
+  board: rpipicow
+external_components:
+  - source: { type: local, path: components }
+artpanel: # the password goes to the Wi-Fi from here (artpanel.cpp), not from wifi: below
+  id: np
+  title: ${friendly_name}
+  hotspot: ${hotspot}
+  hotspot_password: "${hotspot_password}"
+  settings_page: settings
+  update: newer
+  clock: ha_time
+
+logger:
+  logs: { wifi: INFO, captive_portal: WARN, improv_serial: INFO } # or ESPHome would write passwords to the log: that of the panel's own network (wifi) and that of the home's Wi-Fi when it is entered (captive_portal, improv_serial)
+api:
+  encryption: # without a key here: Home Assistant makes one when it takes the panel in
+  reboot_timeout: 0s # the clock runs without Home Assistant too: ESPHome would restart the panel every 15 minutes otherwise
+  homeassistant_states: true # the player's state and attributes (sources.cpp)
+  homeassistant_services: true # the keys play, pause, skip and change the volume. Home Assistant asks once whether the panel may do that
+  wizard:
+    pages:
+      - title: Which player
+        description: The entity ID of the media player whose covers the panel shows, such as media_player.living_room, and the address of Home Assistant as the panel reaches it, such as http://192.168.1.10:8123.
+        entities: [{ id: player }, { id: ha_address }]
+ota: # a version has to be signed when this one holds a key (verify.cpp); only a build without a key takes an unsigned one
+  - { platform: esphome, on_begin: { lambda: 'id(np).updating(true);' }, on_state_change: { lambda: 'artpanel::update_is_local(state == ota::OTA_STARTED || state == ota::OTA_IN_PROGRESS);' }, on_error: { lambda: 'id(np).updating(false); artpanel::update_failed();' } }
+  - { platform: http_request, id: fetcher, on_begin: { lambda: 'id(np).updating(true);' }, on_error: { lambda: 'id(np).updating(false); artpanel::update_failed();' } }
+http_request: # ESPHome cannot check certificates on this chip: what protects an update is its signature (verify.cpp)
+  verify_ssl: false
+  timeout: 15s
+  follow_redirects: true
+  redirect_limit: 5
+update:
+  - { platform: http_request, id: newer, name: Update, source: http://update.invalid/none.json, update_interval: never } # the address is the text Update address; when to look: see interval
+wifi:
+  reboot_timeout: 0s
+  power_save_mode: none # asleep, the chip misses answers and drops out
+  ap:
+    ssid: ${hotspot}
+captive_portal:
+web_server: # every setting in a browser: at the panel's address on the home's Wi-Fi, and at /settings on its own network
+  id: settings
+  version: 2
+  local: true
+  ota: false # a new version has to be signed (verify.cpp), and this page would take any
+  log: false
+improv_serial:
+
+time: # the clock: from Home Assistant, in its time zone; from the internet when there is none (in UTC until Home Assistant tells the zone)
+  - { platform: homeassistant, id: ha_time }
+  - { platform: sntp, id: net_time }
+
+light:
+  - platform: monochromatic
+    id: leds
+    name: Panel
+    icon: mdi:album
+    output: level
+    gamma_correct: 1
+    default_transition_length: 0.3s
+    initial_state: { state: true, brightness: 50% }
+    restore_mode: ALWAYS_ON # what it was is kept with the other settings and set in on_boot
+    on_state: { lambda: 'id(np).light(id(leds).remote_values.is_on(), id(leds).remote_values.get_brightness());' }
+output:
+  - { platform: template, id: level, type: float, write_action: { lambda: 'id(np).changed();' } }
+
+text:
+  - { platform: template, id: player, name: Media player, icon: mdi:speaker, mode: text, min_length: 0, max_length: 120, optimistic: true, on_value: { lambda: 'id(np).player(x);' } }
+  - { platform: template, id: ha_address, name: Home Assistant address, icon: mdi:home-import-outline, mode: text, min_length: 0, max_length: 120, optimistic: true, entity_category: config, on_value: { lambda: 'id(np).home_assistant(x);' } }
+  - { platform: template, id: show_url, name: Show picture from address, icon: mdi:image-move, mode: text, min_length: 0, max_length: 250, optimistic: true, on_value: { lambda: 'if (!x.empty()) id(np).show_address(x, false, (uint32_t) id(np).kept("pushed-for"));' } }
+  - { platform: template, id: idle_url, name: Idle picture from address, icon: mdi:image-filter-hdr, mode: text, min_length: 0, max_length: 250, optimistic: true, entity_category: config, on_value: { lambda: 'if (!x.empty()) id(np).show_address(x, true, 0);' } }
+  - { platform: template, id: update_from, name: Update address, icon: mdi:cloud-download-outline, mode: text, min_length: 0, max_length: 250, optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("updates", x); id(np).update_address(x);' } }
+
+select:
+  - { platform: template, id: idle, name: When nothing plays, icon: mdi:sleep, options: [clock, picture, last cover, dark], optimistic: true, on_value: { lambda: 'id(np).keep("idle", x); id(np).changed();' } }
+  - { platform: template, id: paused, name: When paused, icon: mdi:pause-circle-outline, options: [cover, cover with clock, dim cover, clock], optimistic: true, on_value: { lambda: 'id(np).keep("paused", x); id(np).changed();' } }
+  - { platform: template, id: face, name: Clock face, icon: mdi:clock-digital, options: [large, corner, bar, analog], optimistic: true, on_value: { lambda: 'id(np).keep("face", x); id(np).changed();' } }
+  - { platform: template, id: over_face, name: Clock over the cover, icon: mdi:clock-outline, options: [corner, bar, large, analog], optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("over-face", x); id(np).changed();' } }
+  - { platform: template, id: clock_color, name: Clock color, icon: mdi:palette, options: [from the cover, white, warm white, red, orange, yellow, green, blue, purple], optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("clock-color", x); id(np).changed();' } }
+  - { platform: template, id: fit, name: Cover fit, icon: mdi:crop, options: [crop, fit, stretch], optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("fit", x); id(np).fetch_again();' } }
+  - { platform: template, id: night, name: Night mode, icon: mdi:weather-night, options: ["off", by the clock, by the room's light, both], optimistic: true, on_value: { lambda: 'id(np).keep("night", x); id(np).changed();' } }
+  - { platform: template, id: night_does, name: At night, icon: mdi:weather-night, options: [dim, clock, dark], optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("night-does", x); id(np).changed();' } }
+
+datetime: # when night begins and ends, for Night mode by the clock
+  - { platform: template, id: night_from, type: time, name: Night begins, icon: mdi:weather-sunset-down, optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("night-from", id(night_from).hour * 60 + id(night_from).minute); id(np).changed();' } }
+  - { platform: template, id: night_to, type: time, name: Night ends, icon: mdi:weather-sunset-up, optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("night-to", id(night_to).hour * 60 + id(night_to).minute); id(np).changed();' } }
+
+number: # what they are after a start is what the panel kept (on_boot); what they are at first is in settings.h, and initial_value here only repeats it
+  - { platform: template, id: least_brightness, name: Least brightness, icon: mdi:brightness-4, unit_of_measurement: '%', min_value: 1, max_value: 100, step: 1, initial_value: 8, optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("least-brightness", x); id(np).changed();' } }
+  - { platform: template, id: night_brightness, name: Night brightness, icon: mdi:brightness-3, unit_of_measurement: '%', min_value: 1, max_value: 100, step: 1, initial_value: 10, optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("night-brightness", x); id(np).changed();' } }
+  - { platform: template, id: night_light, name: Night below room light, icon: mdi:brightness-5, unit_of_measurement: '%', min_value: 0, max_value: 100, step: 1, initial_value: 3, optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("night-light", x); id(np).changed();' } }
+  - { platform: template, id: saturation, name: Color saturation, icon: mdi:palette-outline, unit_of_measurement: '%', min_value: 50, max_value: 200, step: 5, initial_value: 120, optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("saturation", x); id(np).fetch_again();' } }
+  - { platform: template, id: fade, name: Crossfade, icon: mdi:transition, unit_of_measurement: ms, min_value: 0, max_value: 5000, step: 100, initial_value: 800, optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("fade", x); id(np).changed();' } }
+  - { platform: template, id: pushed_for, name: Show a pushed picture for, icon: mdi:timer-outline, unit_of_measurement: s, min_value: 0, max_value: 86400, step: 1, initial_value: 30, mode: box, optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("pushed-for", x);' } }
+
+switch:
+  - { platform: template, id: auto_brightness, name: Auto brightness, icon: mdi:brightness-auto, optimistic: true, restore_mode: DISABLED, turn_on_action: { lambda: 'id(np).keep("auto-brightness", 1); id(np).changed();' }, turn_off_action: { lambda: 'id(np).keep("auto-brightness", 0); id(np).changed();' } }
+  - { platform: template, id: clock_always, name: Clock over the cover, icon: mdi:clock-plus-outline, optimistic: true, restore_mode: DISABLED, turn_on_action: { lambda: 'id(np).keep("clock-always", 1); id(np).changed();' }, turn_off_action: { lambda: 'id(np).keep("clock-always", 0); id(np).changed();' } }
+  - { platform: template, id: hours24, name: 24-hour clock, icon: mdi:hours-24, optimistic: true, restore_mode: DISABLED, entity_category: config, turn_on_action: { lambda: 'id(np).keep("hours24", 1); id(np).changed();' }, turn_off_action: { lambda: 'id(np).keep("hours24", 0); id(np).changed();' } }
+  - { platform: template, id: words, name: Title and artist, icon: mdi:format-text, optimistic: true, restore_mode: DISABLED, turn_on_action: { lambda: 'id(np).keep("words", 1);' }, turn_off_action: { lambda: 'id(np).keep("words", 0);' } }
+  - { platform: template, id: progress, name: Progress bar, icon: mdi:progress-helper, optimistic: true, restore_mode: DISABLED, turn_on_action: { lambda: 'id(np).keep("progress", 1); id(np).changed();' }, turn_off_action: { lambda: 'id(np).keep("progress", 0); id(np).changed();' } }
+  - { platform: template, id: keys_control, name: Keys control the player, icon: mdi:gesture-tap-button, optimistic: true, restore_mode: DISABLED, entity_category: config, turn_on_action: { lambda: 'id(np).keep("keys-control", 1);' }, turn_off_action: { lambda: 'id(np).keep("keys-control", 0);' } }
+  - { platform: template, id: local_api, name: Local API, icon: mdi:api, optimistic: true, restore_mode: DISABLED, entity_category: config, turn_on_action: { lambda: 'id(np).keep("local-api", 1);' }, turn_off_action: { lambda: 'id(np).keep("local-api", 0);' } }
+
+button:
+  - { platform: template, name: Show title, icon: mdi:text-short, on_press: { lambda: 'id(np).show_title();' } }
+  - { platform: template, name: Forget idle picture, icon: mdi:image-remove, entity_category: config, on_press: { lambda: 'id(np).forget_idle();' } }
+  - { platform: restart, name: Restart }
+  - { platform: template, name: Factory reset, icon: mdi:delete-forever, entity_category: config, on_press: { lambda: 'id(np).erase();' } } # the LEDs count down from 10; pressed again, or any key on the panel, stops it
+
+event: # every key of the panel, for automations (blueprints/panel-keys.yaml). A, B, C and the volume keys also act on the player themselves while Keys control the player is on
+  - { platform: template, id: key, name: Key, icon: mdi:gesture-tap-button, event_types: [play_pause, next, previous, show, sleep, brighter, darker, volume_up, volume_down] }
+
+script: # what the keys ask of the player, while Keys control the player is on and a player is chosen. Home Assistant has to allow the panel to perform actions (docs/HOME-ASSISTANT.md)
+  - { id: do_play_pause, mode: queued, then: [{ if: { condition: { lambda: 'return id(np).may_tell_player();' }, then: [{ homeassistant.action: { action: media_player.media_play_pause, data: { entity_id: !lambda 'return id(np).kept_text("player");' } } }] } }] }
+  - { id: do_next_track, mode: queued, then: [{ if: { condition: { lambda: 'return id(np).may_tell_player();' }, then: [{ homeassistant.action: { action: media_player.media_next_track, data: { entity_id: !lambda 'return id(np).kept_text("player");' } } }] } }] }
+  - { id: do_previous_track, mode: queued, then: [{ if: { condition: { lambda: 'return id(np).may_tell_player();' }, then: [{ homeassistant.action: { action: media_player.media_previous_track, data: { entity_id: !lambda 'return id(np).kept_text("player");' } } }] } }] }
+  - { id: do_louder, mode: queued, then: [{ if: { condition: { lambda: 'return id(np).may_tell_player();' }, then: [{ homeassistant.action: { action: media_player.volume_up, data: { entity_id: !lambda 'return id(np).kept_text("player");' } } }] } }] }
+  - { id: do_quieter, mode: queued, then: [{ if: { condition: { lambda: 'return id(np).may_tell_player();' }, then: [{ homeassistant.action: { action: media_player.volume_down, data: { entity_id: !lambda 'return id(np).kept_text("player");' } } }] } }] }
+
+sensor:
+  - { platform: template, name: Room light, icon: mdi:brightness-5, unit_of_measurement: '%', state_class: measurement, accuracy_decimals: 1, update_interval: 5s, lambda: 'return id(np).room_light();' }
+  - { platform: template, name: Pictures per second, unit_of_measurement: fps, state_class: measurement, accuracy_decimals: 0, entity_category: diagnostic, update_interval: 30s, lambda: 'return id(np).fps();' }
+  - { platform: template, name: Memory free, icon: mdi:memory, unit_of_measurement: B, state_class: measurement, accuracy_decimals: 0, entity_category: diagnostic, update_interval: 30s, lambda: 'return id(np).free_memory();' }
+  - { platform: template, name: Least memory free, icon: mdi:memory, unit_of_measurement: B, state_class: measurement, accuracy_decimals: 0, entity_category: diagnostic, update_interval: 60s, lambda: 'return id(np).least_memory();' }
+  - { platform: template, name: Work per picture, unit_of_measurement: ms, state_class: measurement, accuracy_decimals: 1, entity_category: diagnostic, disabled_by_default: true, update_interval: 30s, lambda: 'return id(np).work_ms();' }
+  - { platform: template, name: Restarts after standing still, icon: mdi:snowflake-alert, state_class: total_increasing, accuracy_decimals: 0, entity_category: diagnostic, disabled_by_default: true, update_interval: 60s, lambda: 'return id(np).freezes();' }
+  - { platform: wifi_signal, name: Wi-Fi signal, entity_category: diagnostic, update_interval: 60s }
+text_sensor:
+  - { platform: template, name: Now playing, icon: mdi:music, update_interval: 2s, lambda: 'return id(np).now_playing();', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
+  - { platform: template, name: Last picture, icon: mdi:image-check, entity_category: diagnostic, update_interval: 2s, lambda: 'return id(np).last_picture();', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
+  - { platform: template, id: version_now, name: Firmware version, icon: mdi:tag-outline, entity_category: diagnostic }
+  - { platform: template, name: Updates are, icon: mdi:shield-key-outline, entity_category: diagnostic, update_interval: 10s, lambda: 'return std::string(artpanel::update_guard());', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
+  - { platform: template, name: Hotspot, icon: mdi:access-point, entity_category: diagnostic, update_interval: 10s, lambda: 'return std::string(id(np).hotspot_now());', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
+
+interval:
+  - interval: 6h # ESPHome's own look at the update address, when there is one
+    startup_delay: 60s
+    then: [{ lambda: 'id(np).look_for_newer();' }]
+  - interval: 100ms # the panel's own keys, and what the local API asked
+    then:
+      - lambda: |-
+          const uint32_t a = id(np).take_actions();
+          const struct { uint32_t bit; const char *event; script::Script<> *does; } KEYS[] = {
+            {artpanel::DO_PLAY_PAUSE, "play_pause", id(do_play_pause)}, {artpanel::DO_NEXT, "next", id(do_next_track)}, {artpanel::DO_PREVIOUS, "previous", id(do_previous_track)},
+            {artpanel::DO_LOUDER, "volume_up", id(do_louder)}, {artpanel::DO_QUIETER, "volume_down", id(do_quieter)}, {artpanel::DO_SHOW, "show", nullptr},
+            {artpanel::DO_SLEEP, "sleep", nullptr}, {artpanel::DO_BRIGHTER, "brighter", nullptr}, {artpanel::DO_DARKER, "darker", nullptr}};
+          for (const auto &k : KEYS) if (a & k.bit) { id(key).trigger(k.event); if (k.does) k.does->execute(); }
+          if (a & artpanel::DO_SLEEP) id(leds).toggle().perform();
+          if (a & (artpanel::DO_BRIGHTER | artpanel::DO_DARKER)) { auto c = id(leds).turn_on(); c.set_transition_length(0); c.set_brightness(std::min(1.f, std::max(.05f, roundf(id(leds).remote_values.get_brightness() * 20) / 20 + (a & artpanel::DO_BRIGHTER ? .05f : -.05f)))); c.perform(); }
+          const int b = id(np).wanted_brightness(); if (b == 0) id(leds).turn_off().perform(); else if (b > 0) { auto c = id(leds).turn_on(); c.set_brightness(b / 100.f); c.perform(); }
+          if (id(np).player_asked()) id(player).publish_state(id(np).kept_text("player"));

@@ -1,0 +1,85 @@
+# The keys of a Now Playing panel, for whatever you like. Import it in Home Assistant (Settings > Automations & scenes > Blueprints >
+# Import blueprint) with the address of this file, or copy it to config/blueprints/automation/now-playing/.
+#
+# The panel's Key entity fires an event for every key. A, B, C and the volume keys already play, pause, skip and change the volume of the
+# panel's media player while its switch "Keys control the player" is on; turn that switch off when this automation should decide instead.
+blueprint:
+  name: Now Playing panel keys
+  description: >-
+    Runs an action of your choice for each key of a Now Playing panel: A (play/pause), B (next), C (previous), D (show the title),
+    the sleep key, the brightness keys and the volume keys. Leave a key empty to do nothing.
+  domain: automation
+  input:
+    key:
+      name: Key entity of the panel
+      description: The event entity named "Key" of the panel, such as event.now_playing_key.
+      selector:
+        entity:
+          filter:
+            - domain: event
+              integration: esphome
+    play_pause:
+      name: A (play/pause)
+      default: []
+      selector: { action: {} }
+    next:
+      name: B (next)
+      default: []
+      selector: { action: {} }
+    previous:
+      name: C (previous)
+      default: []
+      selector: { action: {} }
+    show:
+      name: D (show the title)
+      default: []
+      selector: { action: {} }
+    sleep:
+      name: Sleep key
+      default: []
+      selector: { action: {} }
+    brighter:
+      name: Brightness up
+      default: []
+      selector: { action: {} }
+    darker:
+      name: Brightness down
+      default: []
+      selector: { action: {} }
+    volume_up:
+      name: Volume up
+      default: []
+      selector: { action: {} }
+    volume_down:
+      name: Volume down
+      default: []
+      selector: { action: {} }
+
+mode: queued
+max: 10
+
+triggers:
+  - trigger: state
+    entity_id: !input key
+    not_to: [unavailable, unknown]
+
+actions:
+  - choose:
+      - conditions: "{{ trigger.to_state.attributes.event_type == 'play_pause' }}"
+        sequence: !input play_pause
+      - conditions: "{{ trigger.to_state.attributes.event_type == 'next' }}"
+        sequence: !input next
+      - conditions: "{{ trigger.to_state.attributes.event_type == 'previous' }}"
+        sequence: !input previous
+      - conditions: "{{ trigger.to_state.attributes.event_type == 'show' }}"
+        sequence: !input show
+      - conditions: "{{ trigger.to_state.attributes.event_type == 'sleep' }}"
+        sequence: !input sleep
+      - conditions: "{{ trigger.to_state.attributes.event_type == 'brighter' }}"
+        sequence: !input brighter
+      - conditions: "{{ trigger.to_state.attributes.event_type == 'darker' }}"
+        sequence: !input darker
+      - conditions: "{{ trigger.to_state.attributes.event_type == 'volume_up' }}"
+        sequence: !input volume_up
+      - conditions: "{{ trigger.to_state.attributes.event_type == 'volume_down' }}"
+        sequence: !input volume_down
