@@ -30,6 +30,12 @@ player changes.
 Two details reach into ESPHome's classes from outside (the one way C++ allows to name a private member): the API connection's index of the next
 subscription to send, and four members of the Wi-Fi component for the panel's own network. Both hold for ESPHome 2026.12.1, which the build pins.
 
+## Spotify (`spotify.cpp`)
+
+A second source beside Home Assistant's player, with its own `Media`. `ArtPanel::now()` is the one that is shown (the select Source), and
+everything after it (covers, title, progress, the screens) does not know which it is. Requests are one TLS connection each, never at the
+same time as a cover's download. Details: [SPOTIFY.md](SPOTIFY.md).
+
 ## A cover, from the player to the LEDs
 
 1. `entity_picture` changes. The address is made whole (`coverAddress()` in `media.h`): a relative one gets the Home Assistant address in
@@ -77,7 +83,7 @@ Measured by the build (`build/size.json`, `arm-none-eabi-size`) and on this comp
 
 | What | Bytes |
 |---|---|
-| RAM taken before the start (data + bss), of 256 KB (plus 8 KB for the stacks) | 153,688 (data 12,032, bss 141,656) |
+| RAM taken before the start (data + bss), of 256 KB (plus 8 KB for the stacks) | 154,496 (data 12,032, bss 142,464) |
 | of which: the panel object (pictures for both cores, the screen, the settings) | 24,896 |
 | of which: lwIP's buffers and heap | 60,917 |
 | of which: Pimoroni's driver (the LEDs' bit planes) | 17,668 |
@@ -86,8 +92,9 @@ Measured by the build (`build/size.json`, `arm-none-eabi-size`) and on this comp
 | Decoding a PNG (PNGdec holds zlib's 32 KB window) | 67,784 to 68,264 |
 | Decoding a GIF (two canvases for disposal, the LZW tables) | 42,394 (64x64) to 42,574 (100x100) |
 | A TLS connection (BearSSL, measured in the sister project Tidepool) | about 27,500 |
-| Program (flash), of 1,020 KB | 877,080 |
-| An update (compressed), of 704 KB | 595,378 |
+| Spotify while it asks (`SpotifyLink`, the JSON reader, the roots parsed for checking) | about 4,000 besides the connection; nothing between requests |
+| Program (flash), of 1,020 KB | 921,960 |
+| An update (compressed), of 704 KB | 620,533 |
 
 So about 100 KB are left for the heap before ESPHome connects; Wi-Fi, the API connection to Home Assistant and the web server take part of
 that at run time. A cover over plain HTTP needs about 50 KB at once (window and JPEG decoder) and gives it back after. The firmware checks
@@ -106,7 +113,8 @@ compressed update of up to 704 KB. Never change this split once panels are out: 
 | Where | What |
 |---|---|
 | `firmware/panel.yaml` | ESPHome: entities, the API, updates, Wi-Fi, scripts for the keys |
-| `firmware/components/artpanel/` | The component. `panel.*`, `screen.h`, `color.h`, `font.h`, `decode.*`, `stream.h`, `media.h`, `settings.h`, `hotspot.h`, `usb.h`, `verify.h` compile on a computer too and are tested there; `artpanel.*`, `fetch.*`, `sources.cpp`, `api.cpp`, `portal.*`, `usb_port.cpp`, `verify.cpp` and `board_cosmic_unicorn.cpp` need the chip |
+| `firmware/components/artpanel/` | The component. `panel.*`, `screen.h`, `color.h`, `font.h`, `decode.*`, `stream.h`, `media.h`, `settings.h`, `hotspot.h`, `usb.h`, `verify.h`, `spotify.h` compile on a computer too and are tested there; `artpanel.*`, `fetch.*`, `sources.cpp`, `spotify.cpp`, `api.cpp`, `portal.*`, `usb_port.cpp`, `verify.cpp` and `board_cosmic_unicorn.cpp` need the chip |
 | `scripts/esphome.mjs` | Fetches ESPHome and Pimoroni's repository in fixed versions, stages everything in `firmware/gen`, builds, signs, checks |
 | `tools/preview.cpp` | The preview: the panel's code on this computer, writing a PNG |
+| `site/` | The setup site (`npm run site`): install, Wi-Fi, settings, log, Spotify's callback page |
 | `test/` | `npm test`: the firmware's code on this computer, signatures, the preview, and agreements between files |

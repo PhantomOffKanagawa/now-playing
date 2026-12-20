@@ -16,7 +16,7 @@ let dir, program, none = '';
 function compileCore(to) {
   const objects = [], cc = (compiler, file, flags) => { const o = join(to, file.split('/').pop() + '.o'); execFileSync(compiler, [...flags, '-c', file, '-o', o], { stdio: 'pipe' }); objects.push(o); };
   for (const s of compileCoreSources()) cc(s.compiler, s.file, s.flags);
-  for (const f of [join(part, 'panel.cpp'), join(root, 'test/host_board.cpp'), join(root, 'test/core.cpp')]) cc('g++', f, [...compileCoreSources.flags, '-Wall', '-Wextra', '-Werror']);
+  for (const f of [join(part, 'panel.cpp'), join(root, 'test/host_board.cpp'), join(root, 'test/core.cpp')]) cc('g++', f, [...compileCoreSources.flags, '-Wall', '-Wextra', '-Werror', '-Wno-misleading-indentation']);  // as the firmware is built (__init__.py)
   const out = join(to, 'core'); execFileSync('g++', ['-o', out, ...objects], { stdio: 'pipe' }); return out;
 }
 before(() => {
@@ -36,6 +36,7 @@ for (const [name, check] of [
   ['what the screen shows playing, paused, idle, pushed and at night', 'decide'],
   ['settings are kept by name, read back, and erased only after the countdown', 'settings'],
   ['a cover goes from one core to the other, keys come back once, and the settings survive a restart', 'panel'],
+  ["Spotify: PKCE, the sign-in's address and state, its answers read in pieces of any size, the token, and when to ask next", 'spotify'],
 ]) it(name, t => {
   if (none) return t.skip(none);
   const r = spawnSync(program, [check, join(root, 'test/fixtures')], { encoding: 'utf8' }); if (r.stdout.trim()) t.diagnostic(r.stdout.trim()); assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -44,7 +45,7 @@ for (const [name, check] of [
 it('every setting that the firmware or panel.yaml asks for by name exists', () => {
   const names = new Set([...read('settings.h').match(/SETTINGS\[\] = \{([^]*?)\n\};/)[1].matchAll(/\{"([a-z0-9-]+)"/g)].map(m => m[1])); assert.ok(names.size > 25);
   const asked = [];
-  for (const [f, text] of [...['artpanel.cpp', 'artpanel.h', 'api.cpp', 'sources.cpp', 'panel.cpp', 'panel.h'].map(f => [f, read(f)]), ['panel.yaml', yaml]])
+  for (const [f, text] of [...['artpanel.cpp', 'artpanel.h', 'api.cpp', 'sources.cpp', 'panel.cpp', 'panel.h', 'spotify.cpp', 'fetch.cpp'].map(f => [f, read(f)]), ['panel.yaml', yaml]])
     for (const m of text.matchAll(/\b(?:keep|kept|kept_text|usually|n|s|w)\((?:id\(\w+\), )?"([a-z0-9-]+)"/g)) asked.push([f, m[1]]);
   assert.ok(asked.length > 60, 'found only ' + asked.length); assert.deepEqual(asked.filter(([, n]) => !names.has(n)), []);
 });

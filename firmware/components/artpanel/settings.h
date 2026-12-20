@@ -25,6 +25,7 @@ inline constexpr Setting SETTINGS[] = {
   {"saturation", false, 120, 50, 200}, {"fit", true}, {"keys-control", false, 1, 0, 1}, {"local-api", false, 1, 0, 1}, {"pushed-for", false, 30, 0, 86400},
   {"updates", true},  // where newer versions are announced: the address of a manifest, empty for nowhere
   {"freezes", false, 0, 0, 100000},  // how often the panel restarted because the picture stood still
+  {"source", true}, {"spotify-client", true}, {"spotify-redirect", true}, {"spotify-token", true}, {"check-certificates", false, 1, 0, 1},  // Spotify (spotify.cpp); the token is the refresh token: never logged, never an entity
   {"hotspot", false, 1, 0, 1}, {"hotspot-password", true},  // 0: the panel's own network was turned off with the volume keys; the password this panel made for it (hotspot.h)
 };
 
@@ -32,7 +33,7 @@ inline constexpr Setting SETTINGS[] = {
  *  differs from the usual is kept: what was never touched follows the usual of a newer version. What a version does not know it writes back unchanged. */
 class Settings {
  public:
-  static constexpr int COUNT = sizeof SETTINGS / sizeof *SETTINGS, LONGEST = 120, VERSION = 1;
+  static constexpr int COUNT = sizeof SETTINGS / sizeof *SETTINGS, LONGEST = 400, VERSION = 1;
   Settings() { for (int i = 0; i < COUNT; i++) usual_[i] = SETTINGS[i].usual; }
   static int find(const char *name, size_t length) { for (int i = 0; i < COUNT; i++) if (strlen(SETTINGS[i].name) == length && !memcmp(SETTINGS[i].name, name, length)) return i; return -1; }
   static int find(const char *name) { return find(name, strlen(name)); }

@@ -8,6 +8,7 @@
 #include "artpanel.h"
 
 class WiFiClient;
+namespace BearSSL { class X509List; }
 
 namespace esphome {
 namespace artpanel {
@@ -32,7 +33,7 @@ class Fetch : public Feed {
   enum State : uint8_t { IDLE, CONNECT, HEAD, BODY } state_ = IDLE;
   void fail(const char *why); void finish(); void close();
   bool ended() const;
-  ArtPanel *panel_; WiFiClient *client_ = nullptr; Window *window_ = nullptr; uint8_t *memory_ = nullptr; Head head_; Dechunk dechunk_;
+  ArtPanel *panel_; WiFiClient *client_ = nullptr; BearSSL::X509List *roots_ = nullptr; Window *window_ = nullptr; uint8_t *memory_ = nullptr; Head head_; Dechunk dechunk_;
   std::string address_, line_; ArtPanel::Target target_ = ArtPanel::COVER; uint32_t began_ = 0, seconds_ = 0; long left_ = -1, bytes_ = 0;
   int redirects_ = 0, before_ = 0, least_ = 0; bool waiting_ = false, over_ = false;
   uint8_t pushed_[BYTES]{};

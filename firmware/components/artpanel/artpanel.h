@@ -20,6 +20,7 @@ namespace artpanel {
 enum : uint32_t { DO_PLAY_PAUSE = 1, DO_NEXT = 2, DO_PREVIOUS = 4, DO_LOUDER = 8, DO_QUIETER = 16, DO_SHOW = 32, DO_BRIGHTER = 64, DO_DARKER = 128, DO_SLEEP = 256 };
 
 class Fetch;
+class SpotifyLink;
 
 class ArtPanel : public Component, public Panel {
  public:
@@ -36,7 +37,7 @@ class ArtPanel : public Component, public Panel {
   void forget_idle();
   void fetch_again() { coverKey_.clear(); }
   /** The title and artist pass once, now (the button Show title, and key D). */
-  void show_title() { if (media_.active()) { wordsWanted_ = now_playing(); wordsAt_ = millis() | 1; } }
+  void show_title() { if (now().active()) { wordsWanted_ = now_playing(); wordsAt_ = millis() | 1; } }
   /** Whether the keys may act on the player: allowed, a player chosen, and Home Assistant connected. */
   bool may_tell_player() const;
   /** What a setting changed: the scene is decided again at once. */
@@ -50,6 +51,8 @@ class ArtPanel : public Component, public Panel {
   int wanted_brightness() { const int b = wantedBrightness_; wantedBrightness_ = -1; return b; }
   /** True once after the local API chose a player: panel.yaml shows it in the text entity. */
   bool player_asked() { const bool a = playerAsked_; playerAsked_ = false; return a; }
+  /** True once after the local API changed a setting of Spotify: panel.yaml shows them in their entities. */
+  bool spotify_asked() { const bool a = spotifyAsked_; spotifyAsked_ = false; return a; }
   void settings_page(web_server::WebServer *page);
   void updates(http_request::HttpRequestUpdate *entity) { newer_ = entity; }
   void update_address(const std::string &address);
@@ -58,7 +61,14 @@ class ArtPanel : public Component, public Panel {
   // ---- for the sensors in panel.yaml
   std::string now_playing() const;
   std::string last_picture() const { return lastPicture_; }
-  const char *player_state() const { return media_.value[STATE].empty() ? "none" : media_.value[STATE].c_str(); }
+  const char *player_state() const { return now().value[STATE].empty() ? "none" : now().value[STATE].c_str(); }
+  /** Where what plays comes from now: Home Assistant's player or Spotify (the setting "source": Home Assistant, Spotify, or both). */
+  bool using_spotify() const;
+  const Media &now() const;
+  // ---- Spotify (spotify.cpp), for panel.yaml and the panel's page
+  void spotify_forget(); std::string spotify_status() const;
+  /** The setting "source", from the select. */
+  void source(const std::string &s) { keep("source", s); coverKey_.clear(); changed(); }
   /** Bytes of memory free now, and the least since the start. */
   int free_memory() const; int least_memory() const { return least_; }
 
@@ -67,6 +77,8 @@ class ArtPanel : public Component, public Panel {
   enum Target : uint8_t { COVER, PUSHED, IDLE };
   Decoded take_picture(Window &window, Target target, const char *from);
   void fetched(Target target, const Decoded &d, const char *from, long bytes, uint32_t ms, int before, int least, int after);
+  /** For spotify.cpp: whether a cover is being fetched (one connection at a time), and the clock in seconds since 1970, 0 when unknown. */
+  bool fetch_busy() const; bool spotify_busy() const; long epoch() const;
   /** The state as JSON for GET /api/state. */
   std::string state_json() const;
   Look look() const;
@@ -86,8 +98,8 @@ class ArtPanel : public Component, public Panel {
   uint8_t coverRgb_[BYTES], accent_[3] = {255, 255, 255}; float lightLevel_ = .5f; int least_ = 1 << 30;
   // The idle picture, played from its file: how many frames, which one is next and when.
   int idleFrames_ = 0, idleAt_ = 0; uint32_t idleNext_ = 0; bool idleShown_ = false;
-  int wantedBrightness_ = -1; bool playerAsked_ = false;
-  uint32_t actions_ = 0; Fetch *fetch_ = nullptr; time::RealTimeClock *clock_ = nullptr; http_request::HttpRequestUpdate *newer_ = nullptr;
+  int wantedBrightness_ = -1; bool playerAsked_ = false, spotifyAsked_ = false;
+  uint32_t actions_ = 0; Fetch *fetch_ = nullptr; SpotifyLink *spotify_ = nullptr; std::string shownTitle_; time::RealTimeClock *clock_ = nullptr; http_request::HttpRequestUpdate *newer_ = nullptr;
 };
 
 }  // namespace artpanel

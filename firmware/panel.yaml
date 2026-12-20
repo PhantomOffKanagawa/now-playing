@@ -9,6 +9,7 @@ substitutions:
   hotspot_password: "" # empty: every panel makes its own password and shows it on its LEDs. Otherwise 8 to 63 letters, the same for every panel with this program (npm run esphome -- --hotspot-password <words>)
   player: "" # the media player to follow at first, such as media_player.living_room (npm run esphome -- --player <entity>); usually chosen later in Home Assistant
   home_assistant: "" # how the panel reaches Home Assistant for covers, such as http://192.168.1.10:8123 (npm run esphome -- --home-assistant <address>)
+  spotify_redirect: "" # the redirect URI for signing in to Spotify: the callback page of the site, such as https://example.com/now-playing/callback/ (npm run esphome -- --site <address>); empty: http://127.0.0.1:43117/callback
 
 esphome:
   name: ${name}
@@ -23,14 +24,16 @@ esphome:
           p.usually("player", std::string("${player}")); p.usually("home-assistant", std::string("${home_assistant}")); p.usually("updates", std::string("${updates}"));
           p.usually("face", std::string("large")); p.usually("over-face", std::string("corner")); p.usually("clock-color", std::string("from the cover"));
           p.usually("idle", std::string("clock")); p.usually("paused", std::string("cover with clock")); p.usually("night", std::string("off")); p.usually("night-does", std::string("dim")); p.usually("fit", std::string("crop"));
+          p.usually("source", std::string("Home Assistant")); p.usually("spotify-redirect", std::string("${spotify_redirect}"));
           p.recall();
           const auto s = [&](select::Select *e, const char *name) { const auto at = e->index_of(p.kept_text(name)); if (at.has_value()) e->publish_state(*at); };
-          s(id(face), "face"); s(id(over_face), "over-face"); s(id(clock_color), "clock-color"); s(id(idle), "idle"); s(id(paused), "paused"); s(id(night), "night"); s(id(night_does), "night-does"); s(id(fit), "fit");
+          s(id(face), "face"); s(id(over_face), "over-face"); s(id(clock_color), "clock-color"); s(id(idle), "idle"); s(id(paused), "paused"); s(id(night), "night"); s(id(night_does), "night-does"); s(id(fit), "fit"); s(id(source), "source");
           const auto n = [&](number::Number *e, const char *name) { e->publish_state(p.kept(name)); };
           n(id(least_brightness), "least-brightness"); n(id(night_brightness), "night-brightness"); n(id(night_light), "night-light"); n(id(saturation), "saturation"); n(id(fade), "fade"); n(id(pushed_for), "pushed-for");
           const auto w = [&](switch_::Switch *e, const char *name) { e->publish_state(p.kept(name) > 0); };
-          w(id(auto_brightness), "auto-brightness"); w(id(clock_always), "clock-always"); w(id(hours24), "hours24"); w(id(words), "words"); w(id(progress), "progress"); w(id(keys_control), "keys-control"); w(id(local_api), "local-api");
+          w(id(auto_brightness), "auto-brightness"); w(id(clock_always), "clock-always"); w(id(hours24), "hours24"); w(id(words), "words"); w(id(progress), "progress"); w(id(keys_control), "keys-control"); w(id(local_api), "local-api"); w(id(check_certificates), "check-certificates");
           id(player).publish_state(p.kept_text("player")); id(ha_address).publish_state(p.kept_text("home-assistant")); id(update_from).publish_state(p.kept_text("updates"));
+          id(spotify_client).publish_state(p.kept_text("spotify-client")); id(spotify_redirect).publish_state(p.kept_text("spotify-redirect"));
           p.player(p.kept_text("player")); p.update_address(p.kept_text("updates"));
           const int from = (int) p.kept("night-from"), to = (int) p.kept("night-to");
           id(night_from).make_call().set_time(from / 60, from % 60, 0).perform(); id(night_to).make_call().set_time(to / 60, to % 60, 0).perform();
@@ -112,9 +115,12 @@ text:
   - { platform: template, id: ha_address, name: Home Assistant address, icon: mdi:home-import-outline, mode: text, min_length: 0, max_length: 120, optimistic: true, entity_category: config, on_value: { lambda: 'id(np).home_assistant(x);' } }
   - { platform: template, id: show_url, name: Show picture from address, icon: mdi:image-move, mode: text, min_length: 0, max_length: 250, optimistic: true, on_value: { lambda: 'if (!x.empty()) id(np).show_address(x, false, (uint32_t) id(np).kept("pushed-for"));' } }
   - { platform: template, id: idle_url, name: Idle picture from address, icon: mdi:image-filter-hdr, mode: text, min_length: 0, max_length: 250, optimistic: true, entity_category: config, on_value: { lambda: 'if (!x.empty()) id(np).show_address(x, true, 0);' } }
+  - { platform: template, id: spotify_client, name: Spotify client ID, icon: mdi:spotify, mode: text, min_length: 0, max_length: 40, optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("spotify-client", x);' } } # not a secret; the sign-in itself is on the panel's page /spotify
+  - { platform: template, id: spotify_redirect, name: Spotify redirect URI, icon: mdi:link-variant, mode: text, min_length: 0, max_length: 250, optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("spotify-redirect", x);' } }
   - { platform: template, id: update_from, name: Update address, icon: mdi:cloud-download-outline, mode: text, min_length: 0, max_length: 250, optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("updates", x); id(np).update_address(x);' } }
 
 select:
+  - { platform: template, id: source, name: Source, icon: mdi:music-box-multiple, options: [Home Assistant, Spotify, both], optimistic: true, on_value: { lambda: 'id(np).source(x);' } } # both: Spotify when it plays, else Home Assistant's player
   - { platform: template, id: idle, name: When nothing plays, icon: mdi:sleep, options: [clock, picture, last cover, dark], optimistic: true, on_value: { lambda: 'id(np).keep("idle", x); id(np).changed();' } }
   - { platform: template, id: paused, name: When paused, icon: mdi:pause-circle-outline, options: [cover, cover with clock, dim cover, clock], optimistic: true, on_value: { lambda: 'id(np).keep("paused", x); id(np).changed();' } }
   - { platform: template, id: face, name: Clock face, icon: mdi:clock-digital, options: [large, corner, bar, analog], optimistic: true, on_value: { lambda: 'id(np).keep("face", x); id(np).changed();' } }
@@ -143,10 +149,12 @@ switch:
   - { platform: template, id: words, name: Title and artist, icon: mdi:format-text, optimistic: true, restore_mode: DISABLED, turn_on_action: { lambda: 'id(np).keep("words", 1);' }, turn_off_action: { lambda: 'id(np).keep("words", 0);' } }
   - { platform: template, id: progress, name: Progress bar, icon: mdi:progress-helper, optimistic: true, restore_mode: DISABLED, turn_on_action: { lambda: 'id(np).keep("progress", 1); id(np).changed();' }, turn_off_action: { lambda: 'id(np).keep("progress", 0); id(np).changed();' } }
   - { platform: template, id: keys_control, name: Keys control the player, icon: mdi:gesture-tap-button, optimistic: true, restore_mode: DISABLED, entity_category: config, turn_on_action: { lambda: 'id(np).keep("keys-control", 1);' }, turn_off_action: { lambda: 'id(np).keep("keys-control", 0);' } }
+  - { platform: template, id: check_certificates, name: Check Spotify certificates, icon: mdi:certificate, optimistic: true, restore_mode: DISABLED, entity_category: config, turn_on_action: { lambda: 'id(np).keep("check-certificates", 1);' }, turn_off_action: { lambda: 'id(np).keep("check-certificates", 0);' } }
   - { platform: template, id: local_api, name: Local API, icon: mdi:api, optimistic: true, restore_mode: DISABLED, entity_category: config, turn_on_action: { lambda: 'id(np).keep("local-api", 1);' }, turn_off_action: { lambda: 'id(np).keep("local-api", 0);' } }
 
 button:
   - { platform: template, name: Show title, icon: mdi:text-short, on_press: { lambda: 'id(np).show_title();' } }
+  - { platform: template, name: Forget Spotify, icon: mdi:account-remove, entity_category: config, on_press: { lambda: 'id(np).spotify_forget();' } }
   - { platform: template, name: Forget idle picture, icon: mdi:image-remove, entity_category: config, on_press: { lambda: 'id(np).forget_idle();' } }
   - { platform: restart, name: Restart }
   - { platform: template, name: Factory reset, icon: mdi:delete-forever, entity_category: config, on_press: { lambda: 'id(np).erase();' } } # the LEDs count down from 10; pressed again, or any key on the panel, stops it
@@ -171,6 +179,7 @@ sensor:
   - { platform: wifi_signal, name: Wi-Fi signal, entity_category: diagnostic, update_interval: 60s }
 text_sensor:
   - { platform: template, name: Now playing, icon: mdi:music, update_interval: 2s, lambda: 'return id(np).now_playing();', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
+  - { platform: template, name: Spotify, icon: mdi:spotify, entity_category: diagnostic, update_interval: 5s, lambda: 'return id(np).spotify_status();', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] } # never the token
   - { platform: template, name: Last picture, icon: mdi:image-check, entity_category: diagnostic, update_interval: 2s, lambda: 'return id(np).last_picture();', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
   - { platform: template, id: version_now, name: Firmware version, icon: mdi:tag-outline, entity_category: diagnostic }
   - { platform: template, name: Updates are, icon: mdi:shield-key-outline, entity_category: diagnostic, update_interval: 10s, lambda: 'return std::string(artpanel::update_guard());', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
@@ -193,3 +202,4 @@ interval:
           if (a & (artpanel::DO_BRIGHTER | artpanel::DO_DARKER)) { auto c = id(leds).turn_on(); c.set_transition_length(0); c.set_brightness(std::min(1.f, std::max(.05f, roundf(id(leds).remote_values.get_brightness() * 20) / 20 + (a & artpanel::DO_BRIGHTER ? .05f : -.05f)))); c.perform(); }
           const int b = id(np).wanted_brightness(); if (b == 0) id(leds).turn_off().perform(); else if (b > 0) { auto c = id(leds).turn_on(); c.set_brightness(b / 100.f); c.perform(); }
           if (id(np).player_asked()) id(player).publish_state(id(np).kept_text("player"));
+          if (id(np).spotify_asked()) { id(spotify_client).publish_state(id(np).kept_text("spotify-client")); id(spotify_redirect).publish_state(id(np).kept_text("spotify-redirect")); const auto at = id(source).index_of(id(np).kept_text("source")); if (at.has_value()) id(source).publish_state(*at); }

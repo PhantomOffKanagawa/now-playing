@@ -2,6 +2,7 @@
 // only the firmware can (restart, forget, log). The Wi-Fi handling of the panel's own network is copied from the sister project Tidepool.
 #include "artpanel.h"
 #include "fetch.h"
+#include "spotify_link.h"
 #include "usb.h"
 #include "verify.h"
 #include "board.h"
@@ -44,7 +45,7 @@ int ArtPanel::free_memory() const { return rp2040.getFreeHeap(); }
 void ArtPanel::setup() {
   listen_to_cable(); open_door(); start();
   wifi::WiFiAP own = wifi::global_wifi_component->get_ap(); own.set_password(hotspot_password()); wifi::global_wifi_component->set_ap(own); allow_hotspot(hotspot_allowed());
-  fetch_ = new Fetch(this); open_api();
+  fetch_ = new Fetch(this); spotify_ = new SpotifyLink(this); open_api();
   // The idle picture that was kept: how many frames it has.
   uint8_t head[4]; if (board::readAt(IDLE_FILE, 0, head, 4) == 4 && !memcmp(head, "NPI1", 4)) { int n = 0; uint8_t probe[1]; while (n < 64 && board::readAt(IDLE_FILE, 4 + (long) n * IDLE_FRAME, probe, 1) == 1) n++; idleFrames_ = n; haveImage_ = n > 0; }
   decode_tick = [] { App.feed_wdt(); };
@@ -71,6 +72,11 @@ void ArtPanel::loop() {
   }
   const int heap = free_memory(); if (heap < least_) least_ = heap;
   if (fetch_) fetch_->step();
+  if (spotify_ && !fetch_->busy()) spotify_->step(kept_text("source") == "Spotify" || kept_text("source") == "both");
+  // The title passes when it changes while something plays, whichever source it comes from.
+  { const Media &m = now(); const std::string t = m.playing() && !m.value[TITLE].empty() ? now_playing() : std::string();
+    if (t != shownTitle_) { if (!t.empty() && kept("words") > 0) { wordsWanted_ = t; wordsAt_ = (millis() + 700) | 1; } shownTitle_ = t; }
+    static bool was = false; if (was && !m.active()) words(""); if (was != m.active()) decideAt_ = 0; was = m.active(); }
   if (pendingCover_) pendingCover_ = !cover(pushed_ ? fetch_->pushed() : coverRgb_);
   handle_keys(); follow_cover(); pass_words(); play_idle();
   if (pushed_ && pushedUntil_ && (int32_t) (millis() - pushedUntil_) >= 0) { pushed_ = false; pushedUntil_ = 0; if (haveCover_) pendingCover_ = !cover(coverRgb_); decideAt_ = 0; }
@@ -88,7 +94,7 @@ void ArtPanel::loop() {
 void ArtPanel::light(bool on, float brightness) { lightOn_ = on; lightLevel_ = brightness; keep("lit", on); if (on) keep("brightness", roundf(brightness * 100)); decideAt_ = 0; }
 
 void ArtPanel::decide_scene() {
-  State s; s.playing = media_.playing(); s.paused = media_.paused(); s.haveCover = haveCover_; s.haveImage = haveImage_; s.pushed = pushed_;
+  const Media &media = now(); State s; s.playing = media.playing(); s.paused = media.paused(); s.haveCover = haveCover_; s.haveImage = haveImage_; s.pushed = pushed_;
   const std::string idle = kept_text("idle"), paused = kept_text("paused"), does = kept_text("night-does"), nightBy = kept_text("night");
   s.idle = idle == "picture" ? State::IDLE_IMAGE : idle == "last cover" ? State::IDLE_COVER : idle == "dark" ? State::IDLE_DARK : State::IDLE_CLOCK;
   s.whenPaused = paused == "cover" ? State::PAUSED_COVER : paused == "dim cover" ? State::PAUSED_DIM : paused == "clock" ? State::PAUSED_CLOCK : State::PAUSED_COVER_CLOCK;
@@ -100,7 +106,7 @@ void ArtPanel::decide_scene() {
   const float room = room_light(), dusk = kept("night-light");
   static bool darkRoom = false; if (!std::isnan(room)) darkRoom = darkRoom ? room < dusk + 3 : room < dusk;
   night_ = (byClock && t.valid && atNight(t.hour * 60 + t.minute, (int) kept("night-from"), (int) kept("night-to"))) || (byLight && !std::isnan(room) && darkRoom); s.night = night_;
-  scene.progress = kept("progress") > 0 ? media_.progress(epoch, millis()) : -1;
+  scene.progress = kept("progress") > 0 ? media.progress(epoch, millis()) : -1;
   decide(s, scene);
   const std::string face = kept_text("face"), over = kept_text("over-face");
   scene.face = face == "analog" ? Face::ANALOG : face == "bar" ? Face::BAR : face == "corner" ? Face::CORNER : Face::LARGE;
@@ -122,13 +128,14 @@ void ArtPanel::decide_scene() {
 
 /** A new cover when the player shows another one. The address without Home Assistant's token says whether it is another. */
 void ArtPanel::follow_cover() {
-  if (!media_.active() || !fetch_) return;
-  const std::string address = coverAddress(kept_text("home-assistant"), media_.value[PICTURE]), key = sameCover(address);
+  const Media &media = now();
+  if (!media.active() || !fetch_) return;
+  const std::string address = coverAddress(kept_text("home-assistant"), media.value[PICTURE]), key = sameCover(address);
   if (key == coverKey_) return;
   coverKey_ = key;
   if (address.empty()) {
     haveCover_ = false; decideAt_ = 0;
-    lastPicture_ = media_.value[PICTURE].empty() ? "the player shows no cover" : "the cover is on Home Assistant, and its address is not set (Home Assistant address)";
+    lastPicture_ = media.value[PICTURE].empty() ? "the player shows no cover" : "the cover is on Home Assistant, and its address is not set (Home Assistant address)";
     return;
   }
   fetch_->start(address, COVER, 0);
@@ -136,7 +143,7 @@ void ArtPanel::follow_cover() {
 
 /** The idle picture, frame by frame from its file, while it is what the LEDs show. */
 void ArtPanel::play_idle() {
-  const bool wanted = haveImage_ && !pushed_ && !media_.active() && kept_text("idle") == "picture" && !night_;
+  const bool wanted = haveImage_ && !pushed_ && !now().active() && kept_text("idle") == "picture" && !night_;
   if (!wanted) { idleShown_ = false; return; }
   if (idleShown_ && (idleFrames_ <= 1 || (int32_t) (millis() - idleNext_) < 0)) return;
   static uint8_t frame[IDLE_FRAME]; const int k = idleShown_ ? idleAt_ : 0;
@@ -147,6 +154,8 @@ void ArtPanel::play_idle() {
 
 void ArtPanel::handle_keys() {
   const uint32_t k = keys(); if (!k) return;
+  // With Spotify as the source the keys go to Spotify itself; the events for automations are fired either way.
+  if (using_spotify() && kept("keys-control") > 0) spotify_->command((k & KEY_A ? SpotifyLink::PLAY_PAUSE : 0) | (k & KEY_B ? SpotifyLink::NEXT : 0) | (k & KEY_C ? SpotifyLink::PREVIOUS : 0) | (k & KEY_LOUDER ? SpotifyLink::LOUDER : 0) | (k & KEY_QUIETER ? SpotifyLink::QUIETER : 0));
   if (k & KEY_A) actions_ |= DO_PLAY_PAUSE;
   if (k & KEY_B) actions_ |= DO_NEXT;
   if (k & KEY_C) actions_ |= DO_PREVIOUS;
@@ -154,13 +163,26 @@ void ArtPanel::handle_keys() {
   if (k & KEY_SLEEP) actions_ |= DO_SLEEP;
   if (k & KEY_BRIGHTER) actions_ |= DO_BRIGHTER;
   if (k & KEY_DARKER) actions_ |= DO_DARKER;
-  if (k & (KEY_LOUDER | KEY_QUIETER)) { actions_ |= k & KEY_LOUDER ? DO_LOUDER : DO_QUIETER; volumeAt_ = millis() | 1; notice("VOL", k & KEY_LOUDER ? "+" : "-", 1500); }
+  if (k & (KEY_LOUDER | KEY_QUIETER)) { actions_ |= k & KEY_LOUDER ? DO_LOUDER : DO_QUIETER; volumeAt_ = millis() | 1; if (!using_spotify()) notice("VOL", k & KEY_LOUDER ? "+" : "-", 1500); }
 }
 
-bool ArtPanel::may_tell_player() const { return kept("keys-control") > 0 && !kept_text("player").empty() && api::global_api_server != nullptr && api::global_api_server->is_connected(); }
+bool ArtPanel::using_spotify() const {
+  if (!spotify_) return false; const std::string source = kept_text("source"); const Media &spot = spotify_->media();
+  if (source == "Spotify") return true;
+  if (source != "both") return false;
+  return spot.playing() || (!media_.active() && spot.active());  // Spotify when it plays, else Home Assistant's player
+}
+const Media &ArtPanel::now() const { return using_spotify() ? spotify_->media() : media_; }
+void ArtPanel::spotify_forget() { if (spotify_) spotify_->forget(); coverKey_.clear(); decideAt_ = 0; }
+std::string ArtPanel::spotify_status() const { return spotify_ ? spotify_->status() : std::string("not started"); }
+bool ArtPanel::fetch_busy() const { return fetch_ && fetch_->busy(); }
+bool ArtPanel::spotify_busy() const { return spotify_ && spotify_->busy(); }
+long ArtPanel::epoch() const { if (!clock_) return 0; const ESPTime t = clock_->now(); return t.is_valid() ? (long) t.timestamp : 0; }
+
+bool ArtPanel::may_tell_player() const { return !using_spotify() && kept("keys-control") > 0 && !kept_text("player").empty() && api::global_api_server != nullptr && api::global_api_server->is_connected(); }
 
 std::string ArtPanel::now_playing() const {
-  const std::string &t = media_.value[TITLE], &a = media_.value[ARTIST];
+  const std::string &t = now().value[TITLE], &a = now().value[ARTIST];
   return t.empty() ? a : a.empty() ? t : t + " - " + a;
 }
 /** The words pass a moment after the title changed, when the artist has arrived too. */
@@ -172,8 +194,6 @@ void ArtPanel::pass_words() {
 void ArtPanel::attribute(int which, const char *value) {
   const bool changed = media_.set(which, value, millis()); if (!changed && which != VOLUME) return;
   if (which == VOLUME && volumeAt_ && millis() - volumeAt_ < 4000) { char v[8]; snprintf(v, sizeof v, "%d%%", (int) lroundf(strtof(value, nullptr) * 100)); notice("VOL", v, 1500); }
-  if ((which == TITLE || which == ARTIST) && media_.playing() && kept("words") > 0 && !media_.value[TITLE].empty()) { wordsWanted_ = now_playing(); wordsAt_ = (millis() + 700) | 1; }
-  if (which == STATE && !media_.active()) words("");
   if (which == STATE || which == PICTURE) decideAt_ = 0;
 }
 
@@ -237,8 +257,12 @@ void ArtPanel::home_assistant(const std::string &address) {
 
 std::string ArtPanel::state_json() const {
   char text[160]; std::string j = "{\"version\":\"" ESPHOME_PROJECT_VERSION "\",\"player\":"; const auto put = [&](const std::string &s) { jsonText(text, sizeof text, s.c_str()); j += text; };
-  put(kept_text("player")); j += ",\"state\":"; put(player_state()); j += ",\"title\":"; put(media_.value[TITLE]); j += ",\"artist\":"; put(media_.value[ARTIST]); j += ",\"album\":"; put(media_.value[ALBUM]);
-  const float p = media_.progress(clock_ && clock_->now().is_valid() ? (double) clock_->now().timestamp : 0, millis()); j += ",\"progress\":"; jsonNumber(text, sizeof text, p < 0 ? NAN : p); j += text;
+  put(kept_text("player")); j += ",\"source\":"; put(using_spotify() ? "Spotify" : "Home Assistant"); j += ",\"state\":"; put(player_state()); j += ",\"title\":"; put(now().value[TITLE]); j += ",\"artist\":"; put(now().value[ARTIST]); j += ",\"album\":"; put(now().value[ALBUM]);
+  j += ",\"spotify\":{\"status\":"; put(spotify_status()); j += ",\"signed_in\":"; j += spotify_ && spotify_->signed_in() ? "true" : "false"; j += ",\"client\":"; put(kept_text("spotify-client"));
+  j += ",\"redirect\":"; put(spotify_ ? spotify_->redirect() : std::string()); j += ",\"source_setting\":"; put(kept_text("source").empty() ? std::string("Home Assistant") : kept_text("source"));
+  { const std::string url = spotify_ ? spotify_->fresh_sign_in() : std::string(); j += ",\"sign_in\":"; if (url.size() < 1000) { std::string q = "\""; for (char c : url) { if (c == '"' || c == '\\') q += '\\'; q += c; } j += q + "\""; } else j += "\"\""; }
+  j += "}";
+  const float p = now().progress(clock_ && clock_->now().is_valid() ? (double) clock_->now().timestamp : 0, millis()); j += ",\"progress\":"; jsonNumber(text, sizeof text, p < 0 ? NAN : p); j += text;
   j += ",\"cover\":"; j += haveCover_ ? "true" : "false"; j += ",\"pushed\":"; j += pushed_ ? "true" : "false"; j += ",\"idle_picture_frames\":" + std::to_string(idleFrames_);
   j += ",\"night\":"; j += night_ ? "true" : "false"; j += ",\"on\":"; j += lightOn_ ? "true" : "false"; j += ",\"brightness\":" + std::to_string((int) lroundf(lightLevel_ * 100));
   j += ",\"last_picture\":"; put(lastPicture_); j += ",\"memory_free\":" + std::to_string(free_memory()) + ",\"fps\":"; jsonNumber(text, sizeof text, fps()); j += text; j += "}";

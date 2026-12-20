@@ -11,3 +11,4 @@ __pycache__/
 *.pyc
 .esphome/
 firmware/secrets.yaml
+site/dist/

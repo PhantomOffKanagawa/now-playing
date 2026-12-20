@@ -9,6 +9,7 @@
 #include "decode.h"
 #include "media.h"
 #include "panel.h"
+#include "spotify.h"
 #include "stream.h"
 
 using namespace esphome::artpanel;
@@ -200,12 +201,69 @@ static void panel() {
   CHECK(p.restarts == 0);
 }
 
+
+/** Spotify without Home Assistant (spotify.h): PKCE as RFC 7636 computes it, the sign-in's address and state, Spotify's answers as they
+ *  arrive in pieces of any size, and when to ask next. The answers in test/fixtures/spotify have the shape of Spotify's (made-up values). */
+static std::string text(const char *name) { const std::vector<uint8_t> d = file(name); return std::string(d.begin(), d.end()); }
+template <class T> static T scanned(const std::string &json, size_t piece) { T t; for (size_t i = 0; i < json.size(); i += piece) t.take((const uint8_t *) json.data() + i, std::min(piece, json.size() - i)); return t; }
+static void spotify() {
+  // RFC 7636, appendix B: this verifier has this challenge.
+  CHECK(pkceChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+  const uint8_t bytes[] = {0xfb, 0xff, 0x3e}; CHECK(base64url(bytes, 3) == "-_8-"); CHECK(base64url(bytes, 2) == "-_8"); CHECK(base64url(bytes, 1) == "-w");
+  uint8_t random[48]; for (int i = 0; i < 48; i++) random[i] = (uint8_t) (i * 37 + 11);
+  const std::string verifier = pkceVerifier(random); CHECK(verifier.size() == 64 && verifier.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") == std::string::npos);
+  const std::string state = spotifyState("0123456789abcdef0123456789abcdef", "192.168.1.50"); CHECK(state == "np1_0123456789abcdef0123456789abcdef_192.168.1.50");
+  std::string nonce; CHECK(spotifyStateNonce(state, nonce) && nonce == "0123456789abcdef0123456789abcdef");
+  CHECK(!spotifyStateNonce("np1_0123_192.168.1.50", nonce)); CHECK(!spotifyStateNonce("np2_0123456789abcdef0123456789abcdef_h", nonce)); CHECK(!spotifyStateNonce("np1_0123456789abcdef0123456789abcdeg_h", nonce));
+  const std::string go = spotifyAuthorize("0123456789abcdef0123456789abcdef", "https://example.com/np/callback/", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", spotifyState("ab", "now-playing.local:8080"));
+  CHECK(go.rfind("https://accounts.spotify.com/authorize?response_type=code&client_id=0123456789abcdef0123456789abcdef&", 0) == 0);
+  CHECK(queryValue(go, "redirect_uri") == "https://example.com/np/callback/" && queryValue(go, "scope") == SPOTIFY_SCOPES && queryValue(go, "code_challenge_method") == "S256");
+  CHECK(queryValue(go, "state") == "np1_ab_now-playing.local:8080" && go.find("redirect_uri=https%3A%2F%2Fexample.com%2Fnp%2Fcallback%2F") != std::string::npos);
+  CHECK(queryValue("http://127.0.0.1:43117/callback?code=AQ%2Bx_y&state=np1_s#_=_", "code") == "AQ+x_y" && queryValue("?code=a&state=b", "state") == "b" && queryValue("?code=a", "error").empty());
+  CHECK(spotifyCodeBody("c", "AQ+x", SPOTIFY_LOOPBACK, "v-_") == "grant_type=authorization_code&code=AQ%2Bx&redirect_uri=http%3A%2F%2F127.0.0.1%3A43117%2Fcallback&client_id=c&code_verifier=v-_");
+  CHECK(spotifyRefreshBody("c", "AQC/r=") == "grant_type=refresh_token&refresh_token=AQC%2Fr%3D&client_id=c");
+  CHECK(spotifyClientLooksRight("0123456789abcdef0123456789ABCDEF") && !spotifyClientLooksRight("0123") && !spotifyClientLooksRight("0123456789abcdef0123456789abcdeg"));
+
+  // The answers, in pieces of one byte, of 7 and whole: the same each time.
+  const std::string track = text("spotify/player-track.json");
+  for (size_t piece : {(size_t) 1, (size_t) 7, track.size()}) {
+    const Playback p = scanned<Playback>(track, piece);
+    CHECK(!p.broken() && p.done() && p.playing && p.haveItem && p.title == "Night Drive" && p.artist == "The Example Band, A. Guest");
+    CHECK(p.album == "Songs \"Quoted\" \xc3\xa0 la Caf\xc3\xa9 \xf0\x9f\x8e\xb5" && p.progressMs == 61500 && p.durationMs == 215000 && p.volume == 42 && p.device == "Kitchen speaker");
+    CHECK(p.image == "https://i.scdn.co/image/ab67616d000048510000000000000000000000a1" && p.imageWidth == 64 && p.remainingMs() == 153500);
+  }
+  Playback p = scanned<Playback>(track, 13); Media m; p.into(m, 1000); CHECK(coverAddress("", p.image) == p.image);  // fetched as it is, without Home Assistant
+  CHECK(m.playing() && m.value[TITLE] == "Night Drive" && m.value[PICTURE] == p.image && near(m.progress(0, 1000), 61.5f / 215) && near(m.progress(0, 11000), 71.5f / 215));
+  const Playback e = scanned<Playback>(text("spotify/player-episode.json"), 5);
+  CHECK(!e.broken() && !e.playing && e.title == "Episode 12: Small Lights" && e.artist == "A Podcast About Panels" && e.image == "https://i.scdn.co/image/episode-64" && e.volume == -1);
+  const Playback ad = scanned<Playback>(text("spotify/player-ad.json"), 3); CHECK(!ad.broken() && !ad.haveItem && ad.playing);
+  Media am; ad.into(am, 0); CHECK(!am.active());
+  CHECK(scanned<Playback>("{\"a\":[1,2,{\"b\":[]}],\"c\":{}}", 1).done()); CHECK(scanned<Playback>("{\"a\":}", 1).broken()); CHECK(scanned<Playback>("{\"a\":1}}", 1).broken());
+  CHECK(!scanned<Playback>("{\"a\":1", 1).done());
+
+  const TokenAnswer t = scanned<TokenAnswer>(text("spotify/token.json"), 9);
+  CHECK(t.access == "BQD-access-token-for-a-test-only" && t.refresh == "AQC-refresh-token-for-a-test-only" && t.expires == 3600);
+  const TokenAnswer r = scanned<TokenAnswer>(text("spotify/token-refresh.json"), 64); CHECK(r.access == "BQD-second-access-token" && r.refresh.empty());  // the refresh token stays the old one
+  const TokenAnswer bad = scanned<TokenAnswer>(text("spotify/token-error.json"), 2); CHECK(bad.error == "invalid_grant" && bad.why == "Invalid authorization code" && bad.access.empty());
+  const TokenAnswer premium = scanned<TokenAnswer>(text("spotify/premium.json"), 4); CHECK(premium.why == "Player command failed: Premium required");
+
+  // When to ask next.
+  Schedule s;
+  CHECK(s.after(Schedule::PLAYING, 100000) == 3000); CHECK(s.after(Schedule::PLAYING, 1500) == 2200); CHECK(s.after(Schedule::PLAYING, 100) == 1000);
+  CHECK(s.after(Schedule::PAUSED) == 8000); CHECK(s.after(Schedule::NOTHING, -1, 60000) == 15000); CHECK(s.after(Schedule::NOTHING, -1, 11 * 60000) == 60000);
+  CHECK(s.after(Schedule::ERROR) == 5000 && s.after(Schedule::ERROR) == 10000 && s.after(Schedule::ERROR) == 20000);
+  for (int i = 0; i < 10; i++) s.after(Schedule::ERROR);
+  CHECK(s.after(Schedule::ERROR) == 300000); CHECK(s.after(Schedule::PLAYING, 99999) == 3000 && s.failures == 0);
+  CHECK(s.after(Schedule::LIMITED, -1, 0, 7) == 7500 && s.after(Schedule::LIMITED, -1, 0, 0) == 30500 && s.after(Schedule::LIMITED, -1, 0, 99999) == 3600500);
+  Head h; h.line("HTTP/1.1 429 Too Many Requests"); h.line("Retry-After: 12"); h.line(""); CHECK(h.status == 429 && h.retryAfter == 12);
+}
+
 int main(int argc, char **argv) {
   if (argc < 2) { puts("usage: core <check> [fixtures]"); return 2; }
   if (argc > 2) fixtures = argv[2];
   const std::string c = argv[1];
   if (c == "media") media(); else if (c == "addresses") addresses(); else if (c == "http") http(); else if (c == "window") window();
   else if (c == "decode") decoding(); else if (c == "shrink") shrinking(); else if (c == "decide") deciding(); else if (c == "settings") settings();
-  else if (c == "panel") panel(); else { printf("no check %s\n", argv[1]); return 2; }
+  else if (c == "panel") panel(); else if (c == "spotify") spotify(); else { printf("no check %s\n", argv[1]); return 2; }
   return failed;
 }

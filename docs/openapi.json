@@ -9,20 +9,55 @@
     "/api/state": {
       "get": {
         "summary": "What the panel shows and follows",
-        "responses": { "200": { "description": "The state", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/State" } } } } }
+        "responses": {
+          "200": {
+            "description": "The state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/State"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/image": {
       "post": {
         "summary": "Show a picture: JPEG (not progressive), PNG (8 bits, not interlaced) or GIF (animated for the idle picture)",
         "description": "The picture is the body of the request, as it is or as one file of a form (multipart/form-data). At most 96 KB.",
-        "parameters": [ { "$ref": "#/components/parameters/target" }, { "$ref": "#/components/parameters/seconds" } ],
-        "requestBody": { "required": true, "content": { "image/jpeg": {}, "image/png": {}, "image/gif": {}, "application/octet-stream": {}, "multipart/form-data": {} } },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/target"
+          },
+          {
+            "$ref": "#/components/parameters/seconds"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {},
+            "image/png": {},
+            "image/gif": {},
+            "application/octet-stream": {},
+            "multipart/form-data": {}
+          }
+        },
         "responses": {
-          "202": { "$ref": "#/components/responses/Taken" },
-          "400": { "$ref": "#/components/responses/Refused" },
-          "413": { "$ref": "#/components/responses/Refused" },
-          "503": { "$ref": "#/components/responses/Refused" }
+          "202": {
+            "$ref": "#/components/responses/Taken"
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "413": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "503": {
+            "$ref": "#/components/responses/Refused"
+          }
         }
       }
     },
@@ -30,63 +65,420 @@
       "post": {
         "summary": "Fetch the picture at an address and show it",
         "parameters": [
-          { "name": "url", "in": "query", "required": true, "schema": { "type": "string" }, "description": "http:// or https:// (https without checking the certificate)" },
-          { "$ref": "#/components/parameters/target" }, { "$ref": "#/components/parameters/seconds" }
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "http:// or https:// (https without checking the certificate)"
+          },
+          {
+            "$ref": "#/components/parameters/target"
+          },
+          {
+            "$ref": "#/components/parameters/seconds"
+          }
         ],
-        "responses": { "202": { "$ref": "#/components/responses/Taken" }, "400": { "$ref": "#/components/responses/Refused" } }
+        "responses": {
+          "202": {
+            "$ref": "#/components/responses/Taken"
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
       }
     },
     "/api/clear": {
       "post": {
         "summary": "Stop showing a pushed picture (target=now), or forget the idle picture (target=idle)",
-        "parameters": [ { "$ref": "#/components/parameters/target" } ],
-        "responses": { "202": { "$ref": "#/components/responses/Taken" } }
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/target"
+          }
+        ],
+        "responses": {
+          "202": {
+            "$ref": "#/components/responses/Taken"
+          }
+        }
       }
     },
     "/api/brightness": {
       "post": {
         "summary": "Set the brightness; 0 turns the LEDs off",
-        "parameters": [ { "name": "value", "in": "query", "required": true, "schema": { "type": "integer", "minimum": 0, "maximum": 100 } } ],
-        "responses": { "202": { "$ref": "#/components/responses/Taken" }, "400": { "$ref": "#/components/responses/Refused" } }
+        "parameters": [
+          {
+            "name": "value",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "$ref": "#/components/responses/Taken"
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
       }
     },
     "/api/player": {
       "post": {
         "summary": "Choose the media player of Home Assistant that the panel follows",
-        "parameters": [ { "name": "entity", "in": "query", "required": true, "schema": { "type": "string", "examples": ["media_player.living_room", ""] }, "description": "Empty: none" } ],
-        "responses": { "202": { "$ref": "#/components/responses/Taken" }, "400": { "$ref": "#/components/responses/Refused" } }
+        "parameters": [
+          {
+            "name": "entity",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "examples": [
+                "media_player.living_room",
+                ""
+              ]
+            },
+            "description": "Empty: none"
+          }
+        ],
+        "responses": {
+          "202": {
+            "$ref": "#/components/responses/Taken"
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
       }
     },
     "/api/frame.bmp": {
       "get": {
         "summary": "What the LEDs show now, as a BMP of 32 by 32",
-        "responses": { "200": { "description": "The picture", "content": { "image/bmp": {} } } }
+        "responses": {
+          "200": {
+            "description": "The picture",
+            "content": {
+              "image/bmp": {}
+            }
+          }
+        }
       }
     },
-    "/api/openapi.json": { "get": { "summary": "This description", "responses": { "200": { "description": "OpenAPI 3.1" } } } },
-    "/image": { "get": { "summary": "A page to send a picture from a phone or computer", "responses": { "200": { "description": "HTML" } } } }
+    "/api/openapi.json": {
+      "get": {
+        "summary": "This description",
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1"
+          }
+        }
+      }
+    },
+    "/image": {
+      "get": {
+        "summary": "A page to send a picture from a phone or computer",
+        "responses": {
+          "200": {
+            "description": "HTML"
+          }
+        }
+      }
+    },
+    "/spotify": {
+      "get": {
+        "summary": "The panel's page for Spotify: client ID, redirect URI, source, sign in, forget",
+        "responses": {
+          "200": {
+            "description": "HTML"
+          }
+        }
+      }
+    },
+    "/spotify/callback": {
+      "get": {
+        "summary": "Where the browser comes back after signing in to Spotify (directly with the loopback address, or through the site's callback page)",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTML that goes on to /spotify"
+          }
+        }
+      }
+    },
+    "/api/spotify": {
+      "post": {
+        "summary": "Spotify settings: any of client, redirect, source",
+        "parameters": [
+          {
+            "name": "client",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The client ID of the owner's Spotify app (32 hex digits); not a secret"
+          },
+          {
+            "name": "redirect",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The redirect URI registered in the app: https://..., or empty for http://127.0.0.1:43117/callback"
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Home Assistant",
+                "Spotify",
+                "both"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "$ref": "#/components/responses/Taken"
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    },
+    "/api/spotify/login": {
+      "post": {
+        "summary": "Starts a sign-in (PKCE); the address of Spotify's page appears as spotify.sign_in in /api/state for two minutes",
+        "parameters": [
+          {
+            "name": "host",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "How the browser reached the panel (location.host); the callback page sends the browser back there"
+          }
+        ],
+        "responses": {
+          "202": {
+            "$ref": "#/components/responses/Taken"
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    },
+    "/api/spotify/answer": {
+      "post": {
+        "summary": "The whole address Spotify sent the browser to, pasted (for the loopback redirect URI)",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "$ref": "#/components/responses/Taken"
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    },
+    "/api/spotify/forget": {
+      "post": {
+        "summary": "Forgets the sign-in to Spotify",
+        "responses": {
+          "202": {
+            "$ref": "#/components/responses/Taken"
+          }
+        }
+      }
+    }
   },
   "components": {
     "parameters": {
-      "target": { "name": "target", "in": "query", "schema": { "type": "string", "enum": ["now", "idle"], "default": "now" }, "description": "now: show it now. idle: keep it (in flash, up to 48 frames) for when nothing plays." },
-      "seconds": { "name": "seconds", "in": "query", "schema": { "type": "integer", "minimum": 0 }, "description": "For target=now: how long it shows; 0 until the next cover. Without it: the setting Show a pushed picture for." }
+      "target": {
+        "name": "target",
+        "in": "query",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "now",
+            "idle"
+          ],
+          "default": "now"
+        },
+        "description": "now: show it now. idle: keep it (in flash, up to 48 frames) for when nothing plays."
+      },
+      "seconds": {
+        "name": "seconds",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "description": "For target=now: how long it shows; 0 until the next cover. Without it: the setting Show a pushed picture for."
+      }
     },
     "responses": {
-      "Taken": { "description": "Taken; the result is in /api/state, last_picture", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Answer" } } } },
-      "Refused": { "description": "Refused, and why", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Answer" } } } }
+      "Taken": {
+        "description": "Taken; the result is in /api/state, last_picture",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Answer"
+            }
+          }
+        }
+      },
+      "Refused": {
+        "description": "Refused, and why",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Answer"
+            }
+          }
+        }
+      }
     },
     "schemas": {
-      "Answer": { "type": "object", "properties": { "ok": { "type": "boolean" }, "message": { "type": "string" } } },
+      "Answer": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "State": {
         "type": "object",
         "properties": {
-          "version": { "type": "string" }, "player": { "type": "string" }, "state": { "type": "string", "description": "As Home Assistant says it: playing, paused, idle, off, none, ..." },
-          "title": { "type": "string" }, "artist": { "type": "string" }, "album": { "type": "string" },
-          "progress": { "type": ["number", "null"], "description": "0 to 1, or null" },
-          "cover": { "type": "boolean" }, "pushed": { "type": "boolean" }, "idle_picture_frames": { "type": "integer" },
-          "night": { "type": "boolean" }, "on": { "type": "boolean" }, "brightness": { "type": "integer" },
-          "last_picture": { "type": "string", "description": "What the last fetch or push did, with sizes, time and memory" },
-          "memory_free": { "type": "integer" }, "fps": { "type": "number" }
+          "version": {
+            "type": "string"
+          },
+          "player": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "As Home Assistant says it: playing, paused, idle, off, none, ..."
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "album": {
+            "type": "string"
+          },
+          "progress": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "0 to 1, or null"
+          },
+          "cover": {
+            "type": "boolean"
+          },
+          "pushed": {
+            "type": "boolean"
+          },
+          "idle_picture_frames": {
+            "type": "integer"
+          },
+          "night": {
+            "type": "boolean"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "brightness": {
+            "type": "integer"
+          },
+          "last_picture": {
+            "type": "string",
+            "description": "What the last fetch or push did, with sizes, time and memory"
+          },
+          "memory_free": {
+            "type": "integer"
+          },
+          "fps": {
+            "type": "number"
+          },
+          "source": {
+            "type": "string",
+            "description": "Where what plays comes from now: Home Assistant or Spotify"
+          },
+          "spotify": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string"
+              },
+              "signed_in": {
+                "type": "boolean"
+              },
+              "client": {
+                "type": "string"
+              },
+              "redirect": {
+                "type": "string"
+              },
+              "source_setting": {
+                "type": "string"
+              },
+              "sign_in": {
+                "type": "string",
+                "description": "The address of Spotify's sign-in page, for two minutes after /api/spotify/login; never a token"
+              }
+            }
+          }
         }
       }
     }

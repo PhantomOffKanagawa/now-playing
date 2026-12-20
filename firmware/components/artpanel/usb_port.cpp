@@ -11,6 +11,7 @@
 #include "esphome/core/hal.h"
 #include "esphome/core/version.h"
 #include "esphome/components/logger/logger.h"
+#include "esphome/components/network/util.h"
 #include <Arduino.h>
 
 namespace esphome { namespace artpanel {
@@ -134,7 +135,10 @@ struct Entities : UsbThings {
     if (k >= portal_notes().count()) return (size_t) snprintf(to, size, "\"at\":%u,\"times\":%d,\"note\":\"later ones that found no room\"", (unsigned) (millis() / 1000), portal_notes().missed());
     const auto &n = portal_notes().note(k); int len = snprintf(to, size, "\"at\":%u,\"times\":%u,\"note\":", (unsigned) n.at, (unsigned) n.times); len += (int) jsonText(to + len, size - (size_t) len, n.text); return (size_t) len; }
   size_t hello(char *to, size_t size) override {
-    size_t at = (size_t) snprintf(to, size, "\"name\":"); at += jsonText(to + at, size - at, App.get_name().c_str()); at += (size_t) snprintf(to + at, size - at, ",\"version\":\"" ESPHOME_PROJECT_VERSION "\",\"board\":\"" "cosmic_unicorn" "\""); return at;
+    size_t at = (size_t) snprintf(to, size, "\"name\":"); at += jsonText(to + at, size - at, App.get_name().c_str()); at += (size_t) snprintf(to + at, size - at, ",\"version\":\"" ESPHOME_PROJECT_VERSION "\",\"board\":\"" "cosmic_unicorn" "\"");
+    // Its address in the home's network, so that the setup site can open the panel's own pages (empty while it has none).
+    std::string ip; if (network::is_connected()) for (const auto &a : network::get_ip_addresses()) if (a.is_ip4() && a.is_set()) { char b[48]; ip = a.str_to(b); break; }
+    at += (size_t) snprintf(to + at, size - at, ",\"address\":"); at += jsonText(to + at, size - at, ip.c_str()); return at;
   }
   size_t room() override { const int free = tap.port ? tap.port->availableForWrite() : 0; return free > 0 ? (size_t) free : 0; }
   void write(const char *bytes, size_t len) override { if (tap.port) tap.port->write((const uint8_t *) bytes, len); }

@@ -7,6 +7,7 @@
 #include <Arduino.h>
 #include <WiFiClient.h>
 #include <WiFiClientSecure.h>
+#include "roots.h"
 
 namespace esphome {
 namespace artpanel {
@@ -23,6 +24,7 @@ void Fetch::start(const std::string &address, ArtPanel::Target target, uint32_t 
 
 void Fetch::close() {
   if (client_) { client_->stop(); delete client_; client_ = nullptr; }
+  delete roots_; roots_ = nullptr;
   delete window_; window_ = nullptr; free(memory_); memory_ = nullptr; state_ = IDLE; waiting_ = false;
 }
 
@@ -64,11 +66,19 @@ void Fetch::step() {
   switch (state_) {
     case IDLE: return;
     case CONNECT: {
+      if (panel_->spotify_busy()) return;  // one encrypted connection at a time: the cover waits for Spotify's answer
       Url url; if (!url.parse(address_.c_str())) return fail("not an address that begins with http:// or https://");
       began_ = millis(); bytes_ = 0; before_ = least_ = rp2040.getFreeHeap();
       const int needs = Fetch::WINDOW + DECODE_NEEDS + MARGIN + (url.secure ? TLS_NEEDS : 0);
       if (before_ < needs) { char why[96]; snprintf(why, sizeof why, "only %d KB of memory free, and this needs %d KB", before_ / 1024, needs / 1024); return fail(why); }
-      if (url.secure) { auto *tls = new BearSSL::WiFiClientSecure; tls->setInsecure(); tls->setBufferSizes(16384, 512); client_ = tls; } else client_ = new WiFiClient;
+      if (url.secure) {
+        // Spotify's covers are checked against the roots in roots.h; any other address cannot be, and is fetched without a check.
+        auto *tls = new BearSSL::WiFiClientSecure; tls->setBufferSizes(16384, 512); client_ = tls;
+        const std::string host = url.host; const auto ends = [&](const char *s) { const size_t n = strlen(s); return host.size() >= n && !host.compare(host.size() - n, n, s); };
+        const long now = panel_->epoch();
+        if ((ends(".scdn.co") || ends(".spotifycdn.com")) && panel_->kept("check-certificates") > 0 && now > 1767225600) { roots_ = new BearSSL::X509List(SPOTIFY_ROOTS); tls->setTrustAnchors(roots_); tls->setX509Time(now); }
+        else tls->setInsecure();
+      } else client_ = new WiFiClient;
       client_->setTimeout(4000);
       if (!client_->connect(url.host, url.port)) { char why[140]; snprintf(why, sizeof why, "no connection to %s:%d", url.host, url.port); return fail(why); }
       char host[110]; if ((url.secure && url.port == 443) || (!url.secure && url.port == 80)) snprintf(host, sizeof host, "%s", url.host); else snprintf(host, sizeof host, "%s:%d", url.host, url.port);

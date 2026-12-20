@@ -1,11 +1,13 @@
 # Now Playing
 
 The cover of whatever is playing, on a 32x32 LED panel. Now Playing is ESPHome firmware for the Pimoroni Cosmic Unicorn: it follows any
-media player of Home Assistant, fetches the cover, shrinks it to 32x32 on the panel itself, and shows it with a crossfade. When nothing plays
+media player of Home Assistant, or Spotify directly, fetches the cover, shrinks it to 32x32 on the panel itself, and shows it with a crossfade. When nothing plays
 it shows a clock, a picture or an animation of your own, or nothing.
 
 - **Any player.** Spotify, Sonos, Music Assistant, Plex, a TV, a Cast device: anything Home Assistant shows as a `media_player` with a picture.
   The player is chosen while the panel runs, in Home Assistant or on the panel's own page; there is nothing to rebuild.
+- **Spotify without Home Assistant.** Sign in once on the panel's own page with a Spotify app of your own; the panel asks Spotify
+  what plays and its keys control it ([docs/SPOTIFY.md](docs/SPOTIFY.md)). Or both: Spotify while it plays, Home Assistant's player otherwise.
 - **Covers decoded on the panel.** JPEG (decoded at 1/2, 1/4 or 1/8 of its size while it is read), PNG and GIF, shrunk by area in linear
   light and tuned for LEDs (saturation, a floor for the dimmest steps, white balance). The LEDs keep moving while a cover loads.
 - **Clock faces.** Large digits with the day, a small clock in the corner, a bar, or an analog face: as the idle screen, when paused, or over the cover.
@@ -17,6 +19,7 @@ it shows a clock, a picture or an animation of your own, or nothing.
   brightness keys the panel's. Every key is also an event in Home Assistant, and a [blueprint](blueprints/now-playing-keys.yaml) maps them to anything.
 - **A local API** to push a picture (now, or as the idle picture), show a picture from an address, set the brightness or choose the player,
   with an [OpenAPI description](docs/openapi.json) and a small upload page at `/image`.
+- **A setup site** ([site/](site/), `npm run site`): install, Wi-Fi and every setting over USB, the log, and the steps for Spotify and Home Assistant.
 - **No app.** Wi-Fi over USB from a browser, or with the panel's own network and a QR code on its LEDs. Every setting is an entity in Home
   Assistant and on the panel's own web page. Holding both brightness keys erases everything after a countdown.
 - **Updates** over Wi-Fi from Home Assistant, signed with your own key when you have one ([docs/UPDATES.md](docs/UPDATES.md)).
@@ -25,7 +28,8 @@ it shows a clock, a picture or an animation of your own, or nothing.
 
 - A [Pimoroni Cosmic Unicorn](https://shop.pimoroni.com/products/space-unicorns?variant=40842632953939) (32x32 RGB LEDs, Raspberry Pi Pico W,
   264 KB of RAM, 2 MB of flash, a light sensor and nine keys).
-- A USB cable for the first install, and a 2.4 GHz Wi-Fi network with Home Assistant on it.
+- A USB cable for the first install, and a 2.4 GHz Wi-Fi network with Home Assistant on it, or a Spotify account (Premium for the
+  account that makes the Spotify app, see [docs/SPOTIFY.md](docs/SPOTIFY.md)).
 
 ## Setup
 
@@ -43,11 +47,27 @@ it shows a clock, a picture or an animation of your own, or nothing.
 2. **Install over USB.** Hold the BOOTSEL key on the back of the panel's Pico W while you plug in the cable. A drive called `RPI-RP2` appears;
    copy `now-playing-cosmic-unicorn.uf2` onto it. The panel restarts with Now Playing.
 
-3. **Wi-Fi.** Either open https://web.esphome.io in Chrome or Edge, connect, and choose your network; or, with your phone, join the
+3. **Wi-Fi.** Either use the setup site (below) or https://web.esphome.io in Chrome or Edge, connect, and choose your network; or, with your phone, join the
    network **Now Playing** that the panel opens (its LEDs show the password and a QR code that joins it), and choose your network on the page that
    opens. The volume keys show the password again, and holding both turns the panel's own network off or on.
 
-4. **Home Assistant** finds the panel by itself (Settings > Devices & services > Discovered: ESPHome). Add it.
+4. **Home Assistant** finds the panel by itself (Settings > Devices & services > Discovered: ESPHome). Add it. **Or Spotify:** open
+   `http://<the panel's address>/spotify` and follow [docs/SPOTIFY.md](docs/SPOTIFY.md).
+
+## The setup site
+
+`site/` is a static site that walks an owner through all of the above in a browser: download and copy the firmware, Wi-Fi over USB
+(Improv), every setting over USB, the log, making a Spotify app, and Home Assistant. Its `callback/` page is the redirect URI for Spotify's
+sign-in: it sends the browser on to the panel in the home's network.
+
+```sh
+npm run site                                              # site/dist for http://localhost:8125/ (to try it)
+npm run site -- --serve                                   # and serve it on this computer
+npm run site -- --address https://example.com/now-playing/   # for where it will be served: the redirect URI is <address>callback/
+npm run esphome -- --site https://example.com/now-playing/   # new panels use that redirect URI without being told
+```
+
+Serve `site/dist` from any https host. Nothing is deployed by this repository.
 
 ## Home Assistant
 
@@ -89,7 +109,8 @@ panel turns this off; the keys then only send their events, for the [blueprint](
 | Night mode, At night, Night begins, Night ends, Night brightness, Night below room light | Night by the clock and/or the room's light. |
 | Auto brightness, Least brightness | Darker in a dark room. |
 | Title and artist, Progress bar, Clock over the cover, 24-hour clock, Crossfade, Color saturation (switch, number) | Details. |
-| Keys control the player, Local API (switch) | |
+| Source (select), Spotify client ID, Spotify redirect URI (text), Check Spotify certificates (switch), Forget Spotify (button), Spotify (sensor) | Spotify without Home Assistant ([docs/SPOTIFY.md](docs/SPOTIFY.md)). Signing in is on the panel's page `/spotify`. |
+| Keys control the player, Local API (switch) | Local API also carries the page `/spotify`. |
 | Key (event) | Every key of the panel: `play_pause`, `next`, `previous`, `show`, `sleep`, `brighter`, `darker`, `volume_up`, `volume_down`. |
 | Now playing, Last picture, Room light, Memory free, Least memory free, Pictures per second, Wi-Fi signal (sensor) | What the panel is doing, including how much memory the last cover took. |
 | Show title, Forget idle picture, Restart, Factory reset (button) | |
@@ -128,7 +149,7 @@ Options are listed at the top of [scripts/preview.mjs](scripts/preview.mjs).
 ## More
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it works, memory, and what is measured.
-- [docs/SPOTIFY.md](docs/SPOTIFY.md): the design for following Spotify without Home Assistant (not built yet).
+- [docs/SPOTIFY.md](docs/SPOTIFY.md): Spotify without Home Assistant: what to do on Spotify's side, how signing in works, certificates and memory.
 - [docs/UPDATES.md](docs/UPDATES.md): releases on Forgejo, updates, signing.
 - [docs/USB.md](docs/USB.md): settings over the cable.
 - [NOTICE.md](NOTICE.md): code by others that the firmware is built with.

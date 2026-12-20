@@ -18,6 +18,6 @@ python3 scripts/usb.py log 30                # the log for 30 seconds, without t
 ## Lines
 
 - **To the panel:** `NP1 <seq> <command>[ <arguments>]` and a line feed. `<seq>` is a number from 0 to 65535 that every reply repeats.
-  Commands: `hello`, `list`, `get <id>`, `set <id> <value>`, `press <id>`, `portal`.
+  Commands: `hello` (name, version, board, and `address`: the panel's IPv4 address in the home's network, empty without one), `list`, `get <id>`, `set <id> <value>`, `press <id>`, `portal`.
 - **From the panel:** `NP1 ` and one JSON object, then `\r\n`. The last line of a reply has `"ok"`. Lines that do not start with `NP1 {` are the log or Improv.
 - `<id>` is the entity's name in small letters with `_` for spaces (`Media player` is `media_player`).
