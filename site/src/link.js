@@ -2,6 +2,8 @@
 // whoever listens, and every byte as it came to Improv (improv.js), whose packets are binary. Adapted from the sister project Tidepool.
 
 const ESC = /\x1b\[[0-9;]*m/g;
+/** Errors after which Web Serial hands out a new reader on the same open port. */
+const RECOVERABLE = new Set(['BufferOverrunError', 'BreakError', 'FramingError', 'ParityError']);
 
 export class Link {
   /** serial: navigator.serial, or a stand-in in the tests. */
@@ -32,9 +34,16 @@ export class Link {
       while (this.port?.readable) {
         this.reader = this.port.readable.getReader();
         try { for (;;) { const { value, done } = await this.reader.read(); if (done) return; for (const f of this.bytes) f(value); this.take(dec.decode(value, { stream: true })); } }
-        finally { this.reader.releaseLock(); this.reader = null; }
+        catch (e) {
+          // A break, a framing or parity error, or bytes the browser had no room for end only this reader: the port gives a new one and goes on.
+          // Only a NetworkError (the cable went) or anything unknown ends the link.
+          console.warn('Now Playing: reading from the panel:', e?.name, e?.message);
+          if (!RECOVERABLE.has(e?.name)) throw e;
+        }
+        finally { this.reader?.releaseLock(); this.reader = null; }
       }
-    } catch { if (this.open) { this.open = false; try { await this.port.close(); } catch {} this.tell('lost'); } }
+      throw new Error('the port has nothing more to read');
+    } catch (e) { if (this.open) { this.open = false; this.why = e?.name || ''; try { await this.port.close(); } catch {} this.tell('lost'); } }
   }
   /** Text as it comes: split into lines, without Improv's packets and without anything binary. */
   take(text) {
