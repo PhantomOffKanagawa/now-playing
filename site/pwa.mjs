@@ -67,6 +67,8 @@ self.addEventListener('fetch', e => {
       .catch(() => caches.match(r, { ignoreSearch: true }).then(m => m || caches.match(new URL('./', location).href))));
     return;
   }
-  e.respondWith(caches.match(r).then(m => m || fetch(r)));
+  // Every file from the network first, as the page is: a page of one version with the stylesheet or scripts of another falls apart.
+  // The copies are only for when there is no network.
+  e.respondWith(fetch(r).then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(r, copy)); } return res; }).catch(() => caches.match(r, { ignoreSearch: true })));
 });
 `;

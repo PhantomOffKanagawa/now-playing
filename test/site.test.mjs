@@ -29,7 +29,7 @@ it('the site builds for its address, and every link and file it names is there',
     assert.equal(index.match(/<svg class="fig"/g).length, 4, 'four drawings');
     for (const id of ['connect-step', 'spotify']) assert.ok(index.includes(`id="${id}"`) && index.includes(`href="#${id}"`), id);
     for (const [page, text] of [['', index], ['callback/', cb]])
-      for (const m of text.matchAll(/(?:href|src)="([^"#:]+)"/g)) { const f = join(dir, page, m[1].endsWith('/') ? m[1] + 'index.html' : m[1]); assert.ok(existsSync(f), `${page || 'index'} names ${m[1]}, which is not there`); }
+      for (const m of text.matchAll(/(?:href|src)="([^"#:]+)"/g)) { const f = join(dir, page, m[1].endsWith('/') ? m[1] + 'index.html' : m[1].split('?')[0]); assert.ok(existsSync(f), `${page || 'index'} names ${m[1]}, which is not there`); }
     for (const f of ['app.js', 'link.js', 'panel.js', 'improv.js', 'uf2.js', 'status.js', 'settings.js', 'text.js', 'callback/callback.js', 'callback/page.js', 'sw.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/maskable-512.png', 'icons/icon.svg']) assert.ok(r.files.includes(f), f);
     const png = readFileSync(join(dir, 'icons/icon-512.png')); assert.equal(png.readUInt32BE(16), 512); assert.equal(png.subarray(1, 4).toString(), 'PNG');
     const m = JSON.parse(readFileSync(join(dir, 'manifest.webmanifest'), 'utf8')); assert.equal(m.name, 'Now Playing'); for (const i of m.icons) assert.ok(r.files.includes(i.src), i.src);

@@ -6,6 +6,7 @@
 //   npm run site -- --address https://example.com/now-playing/    build for where it will be served (https, ending in /)
 //   npm run site -- --downloads <address/>         where the firmware is downloaded (default: the newest release on Forgejo)
 //   npm run site -- --serve [--port 8125]          build and serve it on this computer only
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize, relative } from 'node:path';
@@ -28,6 +29,10 @@ export function fill(text, v) { return text.replace(/\{\{(\w+(?:\.\w+)?)\}\}/g, 
 /** The texts that the browser's scripts use, as a script that sets globalThis.NP_TEXT; < is escaped so that no text can end the script. */
 const textScript = (doc, used) => `<script>globalThis.NP_TEXT=${JSON.stringify(forBrowser(doc, used)).replace(/</g, '\\u003c')}</script>`;
 
+/** Each page's own stylesheet and scripts asked for with ?v=<version>: an offline copy of an earlier version can then never be taken for them,
+ *  which once gave the new page the old stylesheet. */
+const stamp = (text, f, mark) => !/\.(html|js)$/.test(f) ? text
+  : text.replace(/((?:href|src)="|from ['"]|import\(['"])(\.{0,2}\/?[\w./-]+\.(?:css|js))(?=['"])/g, (all, lead, path) => /^(\/\/|https?:)/.test(path) ? all : `${lead}${path}?v=${mark}`);
 /** Every file under a folder, as paths relative to it. */
 function files(dir, base = dir) { return readdirSync(dir).flatMap(f => { const p = join(dir, f); return statSync(p).isDirectory() ? files(p, base) : [relative(base, p)]; }); }
 
@@ -37,6 +42,8 @@ export function build(options = {}, to = DIST) {
   const all = files(SRC), file = FILE + '.uf2', words = { version: v.version, file, releases: v.releases, repository: v.repository, callback: v.callback };
   const where = { html: `<span class="panel-page">${th('spotify.where')}</span>` };  // a link to the panel's page once the panel says where it is
   const fig = { 'fig.download': DOWNLOAD(), 'fig.bootsel': BOOTSEL(), 'fig.drive': DRIVE(), 'fig.wifi': WIFI() };
+  // The stamp is a hash of every source file, so that any change to the site, released or not, asks for new copies.
+  const mark = createHash('sha256').update(all.sort().map(f => f + readFileSync(join(SRC, f), 'utf8')).join('')).update(v.version).digest('hex').slice(0, 10);
   for (const f of all) {
     const out = join(to, f), up = f.includes('/') ? '../' : ''; mkdirSync(join(out, '..'), { recursive: true });
     if (!TEXT.has(extname(f))) { cpSync(join(SRC, f), out); continue; }
@@ -44,7 +51,7 @@ export function build(options = {}, to = DIST) {
     if (f.endsWith('.html')) {
       text = place(fill(text, { ...v, ...fig, head: head(up), tail: f.startsWith('callback/') ? '' : tail(up), mark: markSvg(26), text: textScript(doc, used), signin: th('spotify.signin', { page: where }) }), words);
     } else text = fill(text, v);
-    writeFileSync(out, text);
+    writeFileSync(out, stamp(text, f, mark));
   }
   for (const [f, bytes] of Object.entries(icons())) { mkdirSync(join(to, f, '..'), { recursive: true }); writeFileSync(join(to, f), bytes); }
   writeFileSync(join(to, 'manifest.webmanifest'), manifest());
