@@ -216,6 +216,20 @@ static void offline() {
   a.noWifi = true; sc.render(a, 0, off); CHECK(brightIn(off, 5, 9) && memcmp(on, off, BYTES) != 0);
   a.time.valid = true; a.time.hour = 9; uint8_t timed[BYTES]; sc.render(a, 0, timed); CHECK(memcmp(timed, off, BYTES) != 0);  // with the time it is a clock again
 
+  // Every face draws something, on black and over a cover with every backdrop; the names of the settings find them.
+  CHECK(faceOf("stacked", Face::LARGE) == Face::STACKED && faceOf("plain analog", Face::LARGE) == Face::PLAIN && faceOf("nonsense", Face::CORNER) == Face::CORNER);
+  CHECK(backdropOf("dark plate") == Backdrop::DARK_PLATE && backdropOf("outline") == Backdrop::OUTLINE && backdropOf("") == Backdrop::PLATE && !strcmp(backdropName(Backdrop::SHADOW), "shadow"));
+  uint8_t grey[BYTES]; memset(grey, 90, BYTES); static Screen faces; a.fade = 0; a.time.minute = 41; a.time.second = 30; a.time.weekday = 3; a.time.day = 24;
+  for (int f = 0; f < (int) Face::COUNT; f++) {
+    uint8_t out[BYTES]; a.base = Base::CLOCK; a.clockOver = false; a.face = (Face) f; faces.render(a, 1000, out);
+    bool lit = false; for (int i = 0; i < BYTES; i++) lit |= out[i] > 120; CHECK(lit);
+    for (int b = 0; b < (int) Backdrop::COUNT; b++) {
+      a.base = Base::COVER; a.clockOver = true; a.overFace = (Face) f; a.backdrop = (Backdrop) b; faces.cover(grey, 1000); faces.render(a, 2000, out);
+      bool dark = false, bright = false; for (int i = 0; i < BYTES; i++) { dark |= out[i] < 60; bright |= out[i] > 120; }
+      CHECK(bright); if (b != (int) Backdrop::NONE && f != (int) Face::PLAIN && f != (int) Face::ANALOG) CHECK(dark);  // a plate, an outline or a shadow darkens something of the grey cover
+    }
+  }
+
   board::format(); static Host f; f.hotspot("Now Playing", ""); f.start(); f.recall(); host::begin(); f.level(1);
   const auto frames = [&](Net net, int n) { for (int i = 0; i < n; i++) { f.work(net); host::turn(); host::now += 20; } };
   frames(OPEN_LOST, 30); CHECK(!strcmp(f.hotspot_now(), "open"));
@@ -237,20 +251,6 @@ static void offline() {
 static std::string text(const char *name) { const std::vector<uint8_t> d = file(name); return std::string(d.begin(), d.end()); }
 template <class T> static T scanned(const std::string &json, size_t piece) { T t; for (size_t i = 0; i < json.size(); i += piece) t.take((const uint8_t *) json.data() + i, std::min(piece, json.size() - i)); return t; }
 static void spotify() {
-  // RFC 7636, appendix B: this verifier has this challenge.
-  CHECK(pkceChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
-  const uint8_t bytes[] = {0xfb, 0xff, 0x3e}; CHECK(base64url(bytes, 3) == "-_8-"); CHECK(base64url(bytes, 2) == "-_8"); CHECK(base64url(bytes, 1) == "-w");
-  uint8_t random[48]; for (int i = 0; i < 48; i++) random[i] = (uint8_t) (i * 37 + 11);
-  const std::string verifier = pkceVerifier(random); CHECK(verifier.size() == 64 && verifier.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") == std::string::npos);
-  const std::string state = spotifyState("0123456789abcdef0123456789abcdef", "192.168.1.50"); CHECK(state == "np1_0123456789abcdef0123456789abcdef_192.168.1.50");
-  std::string nonce; CHECK(spotifyStateNonce(state, nonce) && nonce == "0123456789abcdef0123456789abcdef");
-  CHECK(!spotifyStateNonce("np1_0123_192.168.1.50", nonce)); CHECK(!spotifyStateNonce("np2_0123456789abcdef0123456789abcdef_h", nonce)); CHECK(!spotifyStateNonce("np1_0123456789abcdef0123456789abcdeg_h", nonce));
-  const std::string go = spotifyAuthorize("0123456789abcdef0123456789abcdef", "https://example.com/np/callback/", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", spotifyState("ab", "now-playing.local:8080"));
-  CHECK(go.rfind("https://accounts.spotify.com/authorize?response_type=code&client_id=0123456789abcdef0123456789abcdef&", 0) == 0);
-  CHECK(queryValue(go, "redirect_uri") == "https://example.com/np/callback/" && queryValue(go, "scope") == SPOTIFY_SCOPES && queryValue(go, "code_challenge_method") == "S256");
-  CHECK(queryValue(go, "state") == "np1_ab_now-playing.local:8080" && go.find("redirect_uri=https%3A%2F%2Fexample.com%2Fnp%2Fcallback%2F") != std::string::npos);
-  CHECK(queryValue("http://127.0.0.1:43117/callback?code=AQ%2Bx_y&state=np1_s#_=_", "code") == "AQ+x_y" && queryValue("?code=a&state=b", "state") == "b" && queryValue("?code=a", "error").empty());
-  CHECK(spotifyCodeBody("c", "AQ+x", SPOTIFY_LOOPBACK, "v-_") == "grant_type=authorization_code&code=AQ%2Bx&redirect_uri=http%3A%2F%2F127.0.0.1%3A43117%2Fcallback&client_id=c&code_verifier=v-_");
   CHECK(spotifyRefreshBody("c", "AQC/r=") == "grant_type=refresh_token&refresh_token=AQC%2Fr%3D&client_id=c");
   CHECK(spotifyClientLooksRight("0123456789abcdef0123456789ABCDEF") && !spotifyClientLooksRight("0123") && !spotifyClientLooksRight("0123456789abcdef0123456789abcdeg"));
 

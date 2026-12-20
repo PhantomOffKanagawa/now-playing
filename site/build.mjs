@@ -12,7 +12,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statS
 import { extname, join, normalize, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { FILE, FORGEJO, LATEST, REPOSITORY, root, version } from '../scripts/project.mjs';
-import { check, forBrowser, place, th } from './text.mjs';
+import { check, forBrowser, place } from './text.mjs';
 import { head, icons, manifest, markSvg, tail, worker } from './pwa.mjs';
 import { BOOTSEL, DOWNLOAD, DRIVE, WIFI } from './figures.mjs';
 
@@ -40,7 +40,6 @@ export function build(options = {}, to = DIST) {
   const { errors, doc, used } = check(); if (errors.length) throw new Error('site/text.md:\n  ' + errors.join('\n  '));
   const v = values(options); rmSync(to, { recursive: true, force: true }); mkdirSync(to, { recursive: true });
   const all = files(SRC), file = FILE + '.uf2', words = { version: v.version, file, releases: v.releases, repository: v.repository, callback: v.callback };
-  const where = { html: `<span class="panel-page">${th('spotify.where')}</span>` };  // a link to the panel's page once the panel says where it is
   const fig = { 'fig.download': DOWNLOAD(), 'fig.bootsel': BOOTSEL(), 'fig.drive': DRIVE(), 'fig.wifi': WIFI() };
   // The stamp is a hash of every source file, so that any change to the site, released or not, asks for new copies.
   const mark = createHash('sha256').update(all.sort().map(f => f + readFileSync(join(SRC, f), 'utf8')).join('')).update(v.version).digest('hex').slice(0, 10);
@@ -49,7 +48,7 @@ export function build(options = {}, to = DIST) {
     if (!TEXT.has(extname(f))) { cpSync(join(SRC, f), out); continue; }
     let text = readFileSync(join(SRC, f), 'utf8');
     if (f.endsWith('.html')) {
-      text = place(fill(text, { ...v, ...fig, head: head(up), tail: f.startsWith('callback/') ? '' : tail(up), mark: markSvg(26), text: textScript(doc, used), signin: th('spotify.signin', { page: where }) }), words);
+      text = place(fill(text, { ...v, ...fig, head: head(up), tail: f.startsWith('callback/') ? '' : tail(up), mark: markSvg(26), text: textScript(doc, used) }), words);
     } else text = fill(text, v);
     writeFileSync(out, stamp(text, f, mark));
   }

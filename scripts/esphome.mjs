@@ -5,7 +5,6 @@
 //   --updates <address>          the address of a manifest a panel looks at for newer versions; without it: none (docs/UPDATES.md)
 //   --player <entity>            the media player a new panel follows, such as media_player.living_room
 //   --home-assistant <address>   how a new panel reaches Home Assistant for covers, such as http://192.168.1.10:8123
-//   --site <address>             where the setup site is (npm run site): its callback page is a new panel's redirect URI for Spotify
 //   --hotspot-password <words>   one password for the panel's own network for every panel with this program (otherwise each makes its own)
 //   --new-key                    makes private/update-key.pem, which signs updates; --key <file> names another one
 //   --gift                       refuses to build without a key, and the panel then takes only signed programs, also over the local network
@@ -105,7 +104,7 @@ function esphome(command, more) {
 
 if (import.meta.filename === process.argv[1]) try {
   const args = process.argv.slice(2), word = name => { const i = args.indexOf(name); return i < 0 ? '' : args[i + 1] || ''; };
-  const gift = args.includes('--gift'), updates = word('--updates'), secret = word('--hotspot-password'), player = word('--player'), ha = word('--home-assistant'), site = word('--site');
+  const gift = args.includes('--gift'), updates = word('--updates'), secret = word('--hotspot-password'), player = word('--player'), ha = word('--home-assistant');
   const keyFile = word('--key') || KEY, called = word('--version') || version();
   if (args.includes('--new-key')) { console.log(`${newKey(keyFile)} signs updates from now on. Keep a copy somewhere safe and outside this computer: a panel that holds its public half takes only updates signed with it. It is never in git. The next build puts the public half into the program.`); process.exit(0); }
   const pem = existsSync(keyFile) ? readFileSync(keyFile, 'utf8') : '';
@@ -113,11 +112,10 @@ if (import.meta.filename === process.argv[1]) try {
   if (args.includes('--version') && (gift || !/^\d+\.\d+\.\d+$/.test(called))) throw new Error(gift ? 'A gift has the version of package.json.' : '--version wants three numbers, such as 0.0.1');
   if (updates && !/^https?:\/\/[^\s"\\]+$/.test(updates)) throw new Error('--updates wants the address of a manifest, such as https://example.com/now-playing-cosmic-unicorn.json');
   if (player && !/^media_player\.[a-z0-9_]+$/.test(player)) throw new Error('--player wants the entity ID of a media player, such as media_player.living_room');
-  if (site && !/^https:\/\/[^\s"\\]+\/$/.test(site)) throw new Error('--site wants the https address of the site, ending in /, such as https://example.com/now-playing/');
   if (ha && !/^https?:\/\/[^\s"\\/]+\/?$/.test(ha)) throw new Error('--home-assistant wants an address such as http://192.168.1.10:8123');
   if ((args.includes('--hotspot-password') && !/^[\x21-\x7e]{8,63}$/.test(secret)) || /["\\$]/.test(secret)) throw new Error('--hotspot-password wants 8 to 63 letters and digits without spaces, quotes, $ or \\');
   fetchTools(); gather(pem, gift);
-  const more = { version: called, updates, ...(secret ? { hotspot_password: secret } : {}), ...(player ? { player } : {}), ...(ha ? { home_assistant: ha.replace(/\/$/, '') } : {}), ...(site ? { spotify_redirect: site + 'callback/' } : {}) };
+  const more = { version: called, updates, ...(secret ? { hotspot_password: secret } : {}), ...(player ? { player } : {}), ...(ha ? { home_assistant: ha.replace(/\/$/, '') } : {}) };
   if (args.includes('--check')) { esphome('config', more); console.log('panel.yaml is fine'); process.exit(0); }
   const out = join(data, 'build', NAME, '.pioenvs', NAME); for (const f of ['firmware.elf', 'firmware.bin']) rmSync(join(out, f), { force: true });
   esphome('compile', more);

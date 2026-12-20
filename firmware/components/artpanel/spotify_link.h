@@ -1,6 +1,6 @@
-// Spotify on the panel itself: signing in, asking what plays, and the keys. One encrypted connection at a time, never while a cover is
-// fetched; each connection is made, used once and closed again, so that its 27 KB are free in between. The parts that need no chip are in
-// spotify.h. docs/SPOTIFY.md says how it fits together and what the owner does on Spotify's side.
+// Spotify on the panel itself: asking what plays, and the keys, with the sign-in the setup site made (docs/SPOTIFY.md). One encrypted
+// connection at a time, never while a cover is fetched; each connection is made, used once and closed again, so that its 27 KB are free in
+// between. The parts that need no chip are in spotify.h.
 #pragma once
 #include <string>
 #include "media.h"
@@ -22,23 +22,19 @@ class SpotifyLink {
   /** One step; called on every pass of ESPHome's loop. `asking`: whether to ask what plays (the source is Spotify, or both). */
   void step(bool asking);
   bool busy() const { return phase_ != IDLE; }
-  /** Starts a sign-in: the address of Spotify's page for it, or empty with the reason in status(). `host`: how the browser reached the panel. */
-  std::string sign_in(const std::string &host);
-  /** The address Spotify sent the browser back to, or its query: the code is exchanged for a token on one of the next steps. */
-  void answer(const std::string &query);
+  /** A new sign-in arrived (the settings spotify-client and spotify-token were just kept): it is tried at once, and the LEDs say how it went. */
+  void signed_in_anew();
+  /** A word about the sign-in from outside (artpanel.cpp), into the status. */
+  void said_outside(const char *text) { said(text, true); }
   /** Forgets the sign-in: the token is gone from the settings, and Spotify shows nothing any more. */
   void forget();
   void command(uint8_t bits) { if (signed_in()) commands_ |= bits; }
   bool signed_in() const;
   const Media &media() const { return media_; }
   const std::string &status() const { return status_; }
-  /** The redirect address in use: the setting, or the loopback one. */
-  std::string redirect() const;
-  /** The address of the last sign-in that was started, for two minutes, for the panel's page to open. */
-  std::string fresh_sign_in() const;
 
  private:
-  enum Job : uint8_t { NO_JOB, CODE, REFRESH, PLAYER, COMMAND };
+  enum Job : uint8_t { NO_JOB, REFRESH, PLAYER, COMMAND };
   enum Phase : uint8_t { IDLE, HEAD, BODY };
   bool start(Job job);
   void head(); void body(); void finish(bool complete); void close();
@@ -46,9 +42,9 @@ class SpotifyLink {
   ArtPanel *panel_; BearSSL::WiFiClientSecure *client_ = nullptr; BearSSL::X509List *roots_ = nullptr;
   Phase phase_ = IDLE; Job job_ = NO_JOB; uint8_t commands_ = 0, sent_ = 0; Head head_; Dechunk dechunk_; std::string line_;
   Playback *playback_ = nullptr; TokenAnswer *token_ = nullptr; long left_ = -1;
-  uint32_t began_ = 0, nextPoll_ = 0, nextTry_ = 0, accessUntil_ = 0, nothingSince_ = 0, signInAt_ = 0; int before_ = 0, least_ = 0;
-  std::string access_, code_, verifier_, nonce_, signInUrl_, usedRedirect_, status_ = "not signed in";
-  Media media_; Schedule schedule_; int volume_ = -1; bool told_ = false;
+  uint32_t began_ = 0, nextPoll_ = 0, nextTry_ = 0, accessUntil_ = 0, nothingSince_ = 0; int before_ = 0, least_ = 0;
+  std::string access_, status_ = "not signed in";
+  Media media_; Schedule schedule_; int volume_ = -1; bool told_ = false, fresh_ = false;
 };
 
 }  // namespace artpanel

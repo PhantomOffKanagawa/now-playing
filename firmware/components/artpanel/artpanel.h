@@ -28,8 +28,11 @@ class ArtPanel : public Component, public Panel {
   float get_setup_priority() const override { return setup_priority::HARDWARE; }
 
   // ---- from panel.yaml
-  /** The media player to follow, such as media_player.living_room; empty: none (sources.cpp). */
+  /** How many media players the panel follows at most. */
+  static constexpr int MAX_PLAYERS = 4;
+  /** The media players to follow, such as media_player.living_room, up to MAX_PLAYERS separated by spaces; empty: none (sources.cpp). */
   void player(const std::string &entity);
+  static int player_ids(const std::string &text, std::string ids[MAX_PLAYERS]);
   /** How the panel reaches Home Assistant for covers, such as http://192.168.1.10:8123. */
   void home_assistant(const std::string &address);
   /** Shows the picture at an address: now (for `seconds`, 0 until the next cover) or as the picture for when nothing plays. */
@@ -67,8 +70,12 @@ class ArtPanel : public Component, public Panel {
   /** Where what plays comes from now: Home Assistant's player or Spotify (the setting "source": Home Assistant, Spotify, or both). */
   bool using_spotify() const;
   const Media &now() const;
+  /** Home Assistant's player that is shown, among those followed (sources.cpp), and its entity ID. */
+  int shown_slot() const; const char *shown_player() const; const Media &ha_media() const { return media_[shown_slot()]; }
   // ---- Spotify (spotify.cpp), for panel.yaml and the panel's page
   void spotify_forget(); std::string spotify_status() const;
+  /** The sign-in the setup site made, pasted into the entity Spotify sign-in or sent over USB (docs/SPOTIFY.md). */
+  void spotify_sign_in(const std::string &pasted);
   /** The setting "source", from the select. */
   void source(const std::string &s) { keep("source", s); coverKey_.clear(); changed(); }
   /** Bytes of memory free now, and the least since the start. */
@@ -90,12 +97,12 @@ class ArtPanel : public Component, public Panel {
   void allow_hotspot(bool on); void open_hotspot(); void close_hotspot();
   void listen_to_cable(); void answer_cable(); bool improv_lately(uint32_t ms) const;
   void open_door(); void answer_names(); void watch_join(); void open_api(); void answer_api();
-  /** One attribute of the player arrived from Home Assistant (sources.cpp). */
-  void attribute(int which, const char *value);
+  /** One attribute of a followed player (its place among them) arrived from Home Assistant (sources.cpp). */
+  void attribute(int slot, int which, const char *value);
   void decide_scene(); void follow_cover(); void play_idle(); void handle_keys(); void pass_words();
   bool hand_cover(const uint8_t *rgb);
 
-  Media media_; std::string coverKey_, lastPicture_ = "none yet", wordsWanted_; uint32_t wordsAt_ = 0, decideAt_ = 0, pushedUntil_ = 0, volumeAt_ = 0;
+  Media media_[MAX_PLAYERS]; uint32_t startedAt_[MAX_PLAYERS] = {}, activeAt_[MAX_PLAYERS] = {}, silentSince_ = 0; bool coverStale_ = false; std::string coverKey_, lastPicture_ = "none yet", wordsWanted_; uint32_t wordsAt_ = 0, decideAt_ = 0, pushedUntil_ = 0, volumeAt_ = 0;
   bool haveCover_ = false, pushed_ = false, haveImage_ = false, pendingCover_ = false, hotspot_ = false, listened_ = false, night_ = false, lightOn_ = true;
   uint8_t coverRgb_[BYTES], accent_[3] = {255, 255, 255}; float lightLevel_ = .5f; int least_ = 1 << 30;
   // The idle picture, played from its file: how many frames, which one is next and when.

@@ -52,6 +52,16 @@ form.usb input,form.usb select{font:16px var(--sans);color:var(--text);backgroun
 form.usb input:focus,form.usb select:focus{outline:none;border-color:var(--accent)}
 .say{font-size:14.5px;margin-top:10px;color:var(--ink)}.say:empty{display:none}.say.ok{color:var(--accent)}.say.no{color:var(--bad)}
 .copy{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}.copy code{font-size:13px;padding:6px 8px;white-space:normal}.copy .btn{min-height:32px;padding:4px 12px;font-size:13px}
+a.btn{text-decoration:none;display:inline-flex;align-items:center}
+/* The Wi-Fi form inside the USB card, once the panel is connected. */
+.wifi{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.wifi label{display:grid;gap:4px;margin-bottom:12px;font-size:14px;color:var(--soft)}
+.wifi input{font:16px var(--sans);color:var(--text);background:#0e1a1d;border:1px solid var(--line);border-radius:6px;padding:9px 10px;width:100%;max-width:420px}
+.wifi input:focus{outline:none;border-color:var(--accent)}
+/* The Spotify sign-in to hand to the panel: shown in one box only, never elsewhere. */
+.hand p{margin-bottom:8px}.hand>p:first-child{color:var(--text)}
+.secret{flex:1 1 280px;font:13px var(--mono);color:var(--ink);background:#0e1a1d;border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-width:0}
+.hand .usb-row{margin:12px 0 4px}
 
 /* What the panel says about itself, after it is connected. */
 .status{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:#071417;font-size:14.5px}

@@ -21,3 +21,4 @@ python3 scripts/usb.py log 30                # the log for 30 seconds, without t
   Commands: `hello` (name, version, board, `address`: the panel's IPv4 address in the home's network, empty without one; `wifi`: whether it is on Wi-Fi; `own_network`: `open`, `opens when Wi-Fi is lost` or `off by the keys`), `list`, `get <id>`, `set <id> <value>`, `press <id>`, `portal`.
 - **From the panel:** `NP1 ` and one JSON object, then `\r\n`. The last line of a reply has `"ok"`. Lines that do not start with `NP1 {` are the log or Improv.
 - `<id>` is the entity's name in small letters with `_` for spaces (`Media player` is `media_player`).
+- `spotify_sign-in` is write-only: `set spotify_sign-in <client ID>:<refresh token>` hands the panel the sign-in the setup site made (docs/SPOTIFY.md); `list` and `get` show it empty.

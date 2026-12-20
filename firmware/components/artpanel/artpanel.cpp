@@ -76,7 +76,10 @@ void ArtPanel::loop() {
   // The title passes when it changes while something plays, whichever source it comes from.
   { const Media &m = now(); const std::string t = m.playing() && !m.value[TITLE].empty() ? now_playing() : std::string();
     if (t != shownTitle_) { if (!t.empty() && kept("words") > 0) { wordsWanted_ = t; wordsAt_ = (millis() + 700) | 1; } shownTitle_ = t; }
-    static bool was = false; if (was && !m.active()) words(""); if (was != m.active()) decideAt_ = 0; was = m.active(); }
+    // When the player stops, the cover it showed belongs to that playing: should another come next, it appears on its own (follow_cover).
+    static bool was = false; if (was && !m.active()) { words(""); coverStale_ = haveCover_ && kept_text("idle") != "last cover"; } if (was != m.active()) decideAt_ = 0; was = m.active();
+    // A player that plays and says nothing about it (no title, no cover) is a speaker without metadata, such as a voice assistant's own: after a while the panel says so.
+    if (m.playing() && m.value[TITLE].empty() && m.value[PICTURE].empty()) { if (!silentSince_) silentSince_ = millis() | 1; } else silentSince_ = 0; }
   if (pendingCover_) pendingCover_ = !cover(pushed_ ? fetch_->pushed() : coverRgb_);
   handle_keys(); follow_cover(); pass_words(); play_idle();
   if (pushed_ && pushedUntil_ && (int32_t) (millis() - pushedUntil_) >= 0) { pushed_ = false; pushedUntil_ = 0; if (haveCover_) pendingCover_ = !cover(coverRgb_); decideAt_ = 0; }
@@ -108,9 +111,7 @@ void ArtPanel::decide_scene() {
   night_ = (byClock && t.valid && atNight(t.hour * 60 + t.minute, (int) kept("night-from"), (int) kept("night-to"))) || (byLight && !std::isnan(room) && darkRoom); s.night = night_;
   scene.progress = kept("progress") > 0 ? media.progress(epoch, millis()) : -1;
   decide(s, scene);
-  const std::string face = kept_text("face"), over = kept_text("over-face");
-  scene.face = face == "analog" ? Face::ANALOG : face == "bar" ? Face::BAR : face == "corner" ? Face::CORNER : Face::LARGE;
-  scene.overFace = over == "bar" ? Face::BAR : over == "large" ? Face::LARGE : over == "analog" ? Face::ANALOG : Face::CORNER;
+  scene.face = faceOf(kept_text("face").c_str(), Face::LARGE); scene.overFace = faceOf(kept_text("over-face").c_str(), Face::CORNER); scene.backdrop = backdropOf(kept_text("clock-backdrop").c_str());
   scene.hours24 = kept("hours24") > 0; scene.fade = (uint16_t) kept("fade");
   static const struct { const char *name; uint8_t c[3]; } COLORS[] = {{"white", {255, 255, 255}}, {"warm white", {255, 196, 140}}, {"red", {255, 40, 30}}, {"orange", {255, 130, 20}}, {"yellow", {255, 220, 40}}, {"green", {60, 230, 90}}, {"blue", {60, 120, 255}}, {"purple", {190, 80, 255}}};
   const std::string color = kept_text("clock-color"); const uint8_t *c = accent_; bool found = false;
@@ -131,11 +132,12 @@ void ArtPanel::follow_cover() {
   const Media &media = now();
   if (!media.active() || !fetch_) return;
   const std::string address = coverAddress(home_assistant_base(), media.value[PICTURE]), key = sameCover(address);
-  if (key == coverKey_) return;
+  if (key == coverKey_) { coverStale_ = false; return; }  // the same cover as before the stop: it stays
   coverKey_ = key;
+  if (coverStale_) { coverStale_ = false; haveCover_ = false; decideAt_ = 0; }  // another cover than the last playing's: the clock stays until it arrives, instead of a crossfade from the old one
   if (address.empty()) {
     haveCover_ = false; decideAt_ = 0;
-    lastPicture_ = media.value[PICTURE].empty() ? "the player shows no cover" : "the cover is on Home Assistant, and the panel does not know its address: set Home Assistant address";
+    lastPicture_ = media.value[PICTURE].empty() ? "the player sends no cover (a voice assistant's own speaker does not: follow its Music Assistant player)" : "the cover is on Home Assistant, and the panel does not know its address: set Home Assistant address";
     return;
   }
   fetch_->start(address, COVER, 0);
@@ -170,9 +172,22 @@ bool ArtPanel::using_spotify() const {
   if (!spotify_) return false; const std::string source = kept_text("source"); const Media &spot = spotify_->media();
   if (source == "Spotify") return true;
   if (source != "both") return false;
-  return spot.playing() || (!media_.active() && spot.active());  // Spotify when it plays, else Home Assistant's player
+  return spot.playing() || (!ha_media().active() && spot.active());  // Spotify when it plays, else Home Assistant's player
 }
-const Media &ArtPanel::now() const { return using_spotify() ? spotify_->media() : media_; }
+const Media &ArtPanel::now() const { return using_spotify() ? spotify_->media() : ha_media(); }
+/** What the setup site made of the sign-in: "<client ID>:<refresh token>", or the token alone when the client ID is set already. Taken,
+ *  kept, tried at once; never shown or logged. Spaces around it are forgiven; anything else is refused with a word in the status. */
+void ArtPanel::spotify_sign_in(const std::string &pasted) {
+  if (!spotify_) return;
+  size_t from = pasted.find_first_not_of(" \t\r\n"), to = pasted.find_last_not_of(" \t\r\n"); if (from == std::string::npos) return;
+  std::string v = pasted.substr(from, to - from + 1), client = kept_text("spotify-client");
+  const size_t colon = v.find(':');
+  if (colon != std::string::npos) { client = v.substr(0, colon); v = v.substr(colon + 1); }
+  if (!spotifyClientLooksRight(client)) { spotify_->said_outside("The sign-in came without a client ID, and none is set: paste it as the setup site gives it, \"<client ID>:<token>\""); return; }
+  if (v.size() < 20 || v.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~+/=") != std::string::npos) { spotify_->said_outside("That is not a sign-in from the setup site"); return; }
+  keep("spotify-client", client); keep("spotify-token", v); spotifyAsked_ = true; coverKey_.clear(); decideAt_ = 0;
+  spotify_->signed_in_anew();
+}
 void ArtPanel::spotify_forget() { if (spotify_) spotify_->forget(); coverKey_.clear(); decideAt_ = 0; }
 std::string ArtPanel::spotify_status() const { return spotify_ ? spotify_->status() : std::string("not started"); }
 bool ArtPanel::fetch_busy() const { return fetch_ && fetch_->busy(); }
@@ -183,6 +198,7 @@ bool ArtPanel::may_tell_player() const { return !using_spotify() && kept("keys-c
 
 std::string ArtPanel::now_playing() const {
   const std::string &t = now().value[TITLE], &a = now().value[ARTIST];
+  if (t.empty() && a.empty() && silentSince_ && millis() - silentSince_ > 10000) return "This player sends no title or cover. Follow its Music Assistant player instead.";
   return t.empty() ? a : a.empty() ? t : t + " - " + a;
 }
 /** The words pass a moment after the title changed, when the artist has arrived too. */
@@ -191,9 +207,12 @@ void ArtPanel::pass_words() {
   wordsAt_ = 0; words(wordsWanted_);
 }
 
-void ArtPanel::attribute(int which, const char *value) {
-  const bool changed = media_.set(which, value, millis()); if (!changed && which != VOLUME) return;
-  if (which == VOLUME && volumeAt_ && millis() - volumeAt_ < 4000) { char v[8]; snprintf(v, sizeof v, "%d%%", (int) lroundf(strtof(value, nullptr) * 100)); notice("VOL", v, 1500); }
+void ArtPanel::attribute(int slot, int which, const char *value) {
+  if (slot < 0 || slot >= MAX_PLAYERS) return;
+  Media &m = media_[slot]; const bool wasPlaying = m.playing();
+  const bool changed = m.set(which, value, millis()); if (!changed && which != VOLUME) return;
+  if (which == STATE) { if (m.playing() && !wasPlaying) startedAt_[slot] = millis() | 1; if (m.active()) activeAt_[slot] = millis() | 1; }
+  if (which == VOLUME && slot == shown_slot() && volumeAt_ && millis() - volumeAt_ < 4000) { char v[8]; snprintf(v, sizeof v, "%d%%", (int) lroundf(strtof(value, nullptr) * 100)); notice("VOL", v, 1500); }
   if (which == STATE || which == PICTURE) decideAt_ = 0;
 }
 
@@ -271,13 +290,11 @@ std::string ArtPanel::state_json() const {
   char text[160]; std::string j = "{\"version\":\"" ESPHOME_PROJECT_VERSION "\",\"player\":"; const auto put = [&](const std::string &s) { jsonText(text, sizeof text, s.c_str()); j += text; };
   put(kept_text("player")); j += ",\"source\":"; put(using_spotify() ? "Spotify" : "Home Assistant"); j += ",\"state\":"; put(player_state()); j += ",\"title\":"; put(now().value[TITLE]); j += ",\"artist\":"; put(now().value[ARTIST]); j += ",\"album\":"; put(now().value[ALBUM]);
   j += ",\"spotify\":{\"status\":"; put(spotify_status()); j += ",\"signed_in\":"; j += spotify_ && spotify_->signed_in() ? "true" : "false"; j += ",\"client\":"; put(kept_text("spotify-client"));
-  j += ",\"redirect\":"; put(spotify_ ? spotify_->redirect() : std::string()); j += ",\"source_setting\":"; put(kept_text("source").empty() ? std::string("Home Assistant") : kept_text("source"));
-  { const std::string url = spotify_ ? spotify_->fresh_sign_in() : std::string(); j += ",\"sign_in\":"; if (url.size() < 1000) { std::string q = "\""; for (char c : url) { if (c == '"' || c == '\\') q += '\\'; q += c; } j += q + "\""; } else j += "\"\""; }
-  j += "}";
+  j += ",\"source_setting\":"; put(kept_text("source").empty() ? std::string("Home Assistant") : kept_text("source")); j += "}";
   const float p = now().progress(clock_ && clock_->now().is_valid() ? (double) clock_->now().timestamp : 0, millis()); j += ",\"progress\":"; jsonNumber(text, sizeof text, p < 0 ? NAN : p); j += text;
   j += ",\"cover\":"; j += haveCover_ ? "true" : "false"; j += ",\"pushed\":"; j += pushed_ ? "true" : "false"; j += ",\"idle_picture_frames\":" + std::to_string(idleFrames_);
   j += ",\"night\":"; j += night_ ? "true" : "false"; j += ",\"on\":"; j += lightOn_ ? "true" : "false"; j += ",\"brightness\":" + std::to_string((int) lroundf(lightLevel_ * 100));
-  j += ",\"home_assistant\":"; put(home_assistant_base()); j += ",\"last_picture\":"; put(lastPicture_); j += ",\"memory_free\":" + std::to_string(free_memory()) + ",\"fps\":"; jsonNumber(text, sizeof text, fps()); j += text; j += "}";
+  j += ",\"home_assistant\":"; put(home_assistant_base()); j += ",\"shown_player\":"; put(using_spotify() ? "" : shown_player()); j += ",\"last_picture\":"; put(lastPicture_); j += ",\"memory_free\":" + std::to_string(free_memory()) + ",\"fps\":"; jsonNumber(text, sizeof text, fps()); j += text; j += "}";
   return j;
 }
 

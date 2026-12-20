@@ -17,24 +17,27 @@ that arrives while the second core has not taken the last one simply waits one p
 A watchdog on the first core restarts the panel when the picture has not changed for 15 seconds (not while an update is written), and counts
 it in the sensor "Restarts after standing still".
 
-## Following a player (`sources.cpp`)
+## Following players (`sources.cpp`)
 
 ESPHome can subscribe to the state and attributes of any entity in Home Assistant, but it fixes the entity ID when it is built. Here the panel
-subscribes once, the first time a player is set, to `state`, `media_title`, `media_artist`, `media_album_name`, `entity_picture`,
-`media_position`, `media_position_updated_at`, `media_duration`, `volume_level` and `app_name`, all with one buffer of the panel's own as their
-entity ID. When another player is chosen, the buffer gets the new ID, ESPHome's stored length of it is updated, and every connected Home Assistant
-is sent the panel's subscriptions again; Home Assistant takes a new subscription at any time. Home Assistant sends an attribute only when it
-changes, `None` when it went away, and nothing for one that is missing when the subscription starts; the panel clears everything when the
-player changes.
+subscribes once for each player it is given (up to four, `MAX_PLAYERS`), to `state`, `media_title`, `media_artist`, `media_album_name`,
+`entity_picture`, `media_position`, `media_position_updated_at`, `media_duration`, `volume_level` and `app_name`, all with a buffer of the
+panel's own as their entity ID. When other players are chosen, the buffers get the new IDs (a place no longer used gets an ID that no entity
+has), ESPHome's stored lengths are updated, and every connected Home Assistant is sent the panel's subscriptions again; Home Assistant takes a
+new subscription at any time. Each player has a `Media` of its own; `shown_slot()` picks the one that plays and started last, else the one
+active last. Home Assistant sends an attribute only when it changes, `None` when it went away, and nothing for one that is missing when the
+subscription starts; the panel clears everything when the players change. A player that plays without a title or a cover for ten seconds is
+named as such in **Now playing**: a voice assistant's own speaker does that, and its Music Assistant player is the one to follow.
 
 Two details reach into ESPHome's classes from outside (the one way C++ allows to name a private member): the API connection's index of the next
 subscription to send, and four members of the Wi-Fi component for the panel's own network. Both hold for ESPHome 2026.12.1, which the build pins.
 
 ## Spotify (`spotify.cpp`)
 
-A second source beside Home Assistant's player, with its own `Media`. `ArtPanel::now()` is the one that is shown (the select Source), and
+A second source beside Home Assistant's players, with its own `Media`. `ArtPanel::now()` is the one that is shown (the select Source), and
 everything after it (covers, title, progress, the screens) does not know which it is. Requests are one TLS connection each, never at the
-same time as a cover's download. Details: [SPOTIFY.md](SPOTIFY.md).
+same time as a cover's download. The sign-in is the setup site's work; the panel gets its result through the entity **Spotify sign-in**.
+Details: [SPOTIFY.md](SPOTIFY.md).
 
 ## A cover, from the player to the LEDs
 

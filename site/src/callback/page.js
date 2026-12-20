@@ -1,12 +1,20 @@
-// The page that Spotify sends the browser back to: it passes Spotify's answer on to the panel in the home network (callback.js).
-import { target } from './callback.js';
+// The page that Spotify sends the browser back to (the redirect URI): it checks the state, trades the code for the refresh token
+// (spotify.js) and goes back to the setup page's Spotify step with the sign-in in the tab's session storage. The token is shown
+// nowhere, logged nowhere and kept nowhere else. On any problem the page says why, with a way back.
+import { KEYS, exchange, outcome, signInText } from '../spotify.js';
 import { t, th } from '../text.js';
-// texts: cb.none cb.foreign cb.public cb.nocode
+// texts: cb.none cb.denied cb.state cb.nocode
 
-const r = target(location.search), say = document.getElementById('say');
-if (r.problem) say.innerHTML = th(r.problem);
+const say = document.getElementById('say'), back = document.getElementById('back'), redirect = document.documentElement.dataset.callback;
+const kept = { state: sessionStorage.getItem(KEYS.state), verifier: sessionStorage.getItem(KEYS.verifier), client: sessionStorage.getItem(KEYS.client) };
+const r = outcome(location.search, kept);
+history.replaceState(null, '', location.pathname);  // the code is used once: a reload must not try it again
+if (r.problem) { say.innerHTML = th(r.problem, { error: r.error || '' }); back.hidden = false; }
 else {
-  say.textContent = r.error ? t('cb.error', { error: r.error }) : t('cb.sending');
-  const m = document.getElementById('manual'); m.innerHTML = th('cb.manual', { go: r.go }); m.hidden = false;
-  location.replace(r.go);  // a navigation of the whole page from https to http is allowed; a fetch would be blocked as mixed content
+  say.textContent = t('cb.working');
+  exchange({ code: r.code, redirect, client: r.client, verifier: r.verifier }).then(token => {
+    sessionStorage.setItem(KEYS.signin, signInText(r.client, token));
+    sessionStorage.removeItem(KEYS.verifier); sessionStorage.removeItem(KEYS.state);
+    location.replace('../#spotify');
+  }).catch(e => { say.textContent = t('cb.exchange', { error: e.message }); back.hidden = false; });
 }

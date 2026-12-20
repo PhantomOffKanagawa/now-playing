@@ -1,4 +1,4 @@
-// The setup site (site/): its words (site/text.md), its build, its links, the callback page's logic, Improv's packets, the firmware check,
+// The setup site (site/): its words (site/text.md), its build, its links, the Spotify sign-in (PKCE) and its callback page, Improv's packets,
 // the panel's status and the NP1 protocol.
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,9 +6,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build, values } from '../site/build.mjs';
-import { homeHost, target } from '../site/src/callback/callback.js';
+import { KEYS, SCOPE, authorizeUrl, challenge, exchange, isClient, outcome, signInText, tokenBody, verifier } from '../site/src/spotify.js';
 import { packet, rpc, Reader, texts, TYPE, COMMAND, joinWifi } from '../site/src/improv.js';
-import { uf2Problem } from '../site/src/uf2.js';
 import { Panel } from '../site/src/panel.js';
 import { newer, statusRows } from '../site/src/status.js';
 import { check, parse, write, render, fill as fillText } from '../site/text.mjs';
@@ -24,33 +23,52 @@ it('the site builds for its address, and every link and file it names is there',
     assert.ok(!/\{(version|file|releases|repository|callback|page)\}/.test(index.replace(/<script>globalThis\.NP_TEXT=.*?<\/script>/s, '')), 'a text placeholder was left');
     assert.ok(index.includes('<code id="redirect">https://example.com/np/callback/</code>'), 'the redirect URI to register');
     assert.ok(index.includes(`href="${LATEST}${FILE}.uf2"`) && index.includes(`${FILE}.uf2 (`), 'the download of the newest release, with its name and version');
-    assert.ok(index.includes('href="https://developer.spotify.com/dashboard"') && index.includes('BOOTSEL') && index.includes('RPI-RP2') && index.includes('User Management') && index.includes('4.3.2.1'));
-    assert.equal(index.match(/class="step" data-n="0\d"/g).length, 8, 'eight numbered steps');
+    assert.ok(index.includes('href="https://developer.spotify.com/dashboard"') && index.includes('BOOTSEL') && index.includes('RPI-RP2') && index.includes('User Management') && index.includes('4.3.2.1') && index.includes('Music Assistant'));
+    assert.deepEqual(index.match(/class="step" data-n="0\d"/g).map(m => m.slice(-3, -1)), ['01', '02', '03', '04', '05', '06', '07'], 'seven numbered steps, as Tidepool');
     assert.equal(index.match(/<svg class="fig"/g).length, 4, 'four drawings');
     for (const id of ['connect-step', 'spotify']) assert.ok(index.includes(`id="${id}"`) && index.includes(`href="#${id}"`), id);
+    for (const id of ['ha', 'settings-step', 'signin', 'client', 'hand', 'paste', 'signintext', 'forget', 'wifi', 'status']) assert.ok(index.includes(`id="${id}"`), id);
+    assert.ok(index.indexOf('id="connect-step"') < index.indexOf('id="ha"') && index.indexOf('id="ha"') < index.indexOf('id="spotify"') && index.indexOf('id="spotify"') < index.indexOf('id="settings-step"'), 'Wi-Fi, Home Assistant, Spotify, settings');
+    assert.ok(index.indexOf('id="connect"') > index.indexOf('id="connect-step"') && index.indexOf('id="wifi"') < index.indexOf('<h4>With a phone'), 'the USB connection and the Wi-Fi form live in step 4');
+    assert.ok(!/Tuneshine|\/spotify\b|127\.0\.0\.1|showDirectoryPicker|Choose the \.uf2/.test(index), 'nothing about the panel\'s own Spotify page, the old hop or the copy widget');
+    assert.ok(cb.includes('data-callback="https://example.com/np/callback/"') && cb.includes('href="../#spotify"'), 'the callback page knows the redirect URI and the way back');
     for (const [page, text] of [['', index], ['callback/', cb]])
       for (const m of text.matchAll(/(?:href|src)="([^"#:]+)"/g)) { const f = join(dir, page, m[1].endsWith('/') ? m[1] + 'index.html' : m[1].split('?')[0]); assert.ok(existsSync(f), `${page || 'index'} names ${m[1]}, which is not there`); }
-    for (const f of ['app.js', 'link.js', 'panel.js', 'improv.js', 'uf2.js', 'status.js', 'settings.js', 'text.js', 'callback/callback.js', 'callback/page.js', 'sw.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/maskable-512.png', 'icons/icon.svg']) assert.ok(r.files.includes(f), f);
+    for (const f of ['app.js', 'link.js', 'panel.js', 'improv.js', 'spotify.js', 'status.js', 'settings.js', 'text.js', 'callback/page.js', 'sw.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/maskable-512.png', 'icons/icon.svg']) assert.ok(r.files.includes(f), f);
     const png = readFileSync(join(dir, 'icons/icon-512.png')); assert.equal(png.readUInt32BE(16), 512); assert.equal(png.subarray(1, 4).toString(), 'PNG');
     const m = JSON.parse(readFileSync(join(dir, 'manifest.webmanifest'), 'utf8')); assert.equal(m.name, 'Now Playing'); for (const i of m.icons) assert.ok(r.files.includes(i.src), i.src);
     const words = JSON.parse(/<script>globalThis\.NP_TEXT=(.*?)<\/script>/s.exec(index)[1]);
     assert.equal(words['wifi.err.join'][0].slice(0, 30), 'The panel could not join that ', 'the texts for the scripts are in the page');
-    assert.ok(cb.includes('globalThis.NP_TEXT') && JSON.parse(/<script>globalThis\.NP_TEXT=(.*?)<\/script>/s.exec(cb)[1])['cb.public'], 'and in the callback page');
+    assert.ok(cb.includes('globalThis.NP_TEXT') && JSON.parse(/<script>globalThis\.NP_TEXT=(.*?)<\/script>/s.exec(cb)[1])['cb.state'], 'and in the callback page');
     for (const [file, html] of [['app.js', index], ['settings.js', index]]) for (const m of readFileSync(join(dir, file), 'utf8').matchAll(/\$\('(\w+)'\)/g)) assert.ok(html.includes(`id="${m[1]}"`), `${file} wants #${m[1]}`);
+    const page = readFileSync(join(dir, 'callback/page.js'), 'utf8'), app = readFileSync(join(dir, 'app.js'), 'utf8');
+    assert.ok(page.includes('../spotify.js') && page.includes("location.replace('../#spotify')") && !/http:\/\/\$\{|spotify\/callback|homeHost|console\./.test(page), 'the callback page trades the code and comes back here; it never sends the browser to the panel');
+    assert.ok(app.includes("set('spotify_sign-in'") && !/console\.(log|info)/.test(app), 'the page hands the sign-in to the panel over USB');
     assert.ok(!readFileSync(join(dir, 'sw.js'), 'utf8').match(/FILES = .*callback/), 'the callback page is never cached');
   } finally { rmSync(dir, { recursive: true, force: true }); }
   assert.throws(() => values({ address: 'https://example.com/np' })); assert.throws(() => values({ address: 'javascript:alert(1)/' }));
 });
 
-it("the callback page sends the browser on to the panel in the home's network, and nowhere else", () => {
-  assert.deepEqual(target(`?code=AQB-x_y&state=np1_${N}_192.168.1.50`), { go: `http://192.168.1.50/spotify/callback?code=AQB-x_y&state=np1_${N}_192.168.1.50`, host: '192.168.1.50', error: null });
-  assert.equal(target(`?code=c&state=np1_${N}_now-playing.local:8080`).go, `http://now-playing.local:8080/spotify/callback?code=c&state=np1_${N}_now-playing.local%3A8080`);
-  assert.equal(target(`?error=access_denied&state=np1_${N}_10.0.0.7`).go, `http://10.0.0.7/spotify/callback?error=access_denied&state=np1_${N}_10.0.0.7`);
-  for (const host of ['evil.example.com', '8.8.8.8', '172.32.0.1', '192.169.1.1', 'a.local@evil.com', 'x.local/evil', '192.168.1.1:99999', '', '[::1]', 'local', '192.168.1.256'])
-    assert.ok(target(`?code=c&state=np1_${N}_${encodeURIComponent(host)}`).problem, host);
-  for (const host of ['10.1.2.3', '172.16.0.1', '172.31.255.254', '169.254.10.20', 'kitchen-panel.local', 'np.home.local:80']) assert.ok(homeHost(host), host);
-  assert.ok(target('').problem); assert.ok(target(`?code=c&state=np1_short_192.168.1.2`).problem); assert.ok(target(`?state=np1_${N}_192.168.1.2`).problem);
-  assert.ok(target(`?code=c&state=np1_${N.toUpperCase()}_192.168.1.2`).problem, 'the panel writes small hex digits');
+it('the Spotify sign-in: PKCE as Spotify wants it, the state checked, and the token traded in the browser', async () => {
+  assert.ok(isClient(N) && isClient(N.toUpperCase()) && !isClient(N.slice(1)) && !isClient(N + 'a') && !isClient(''));
+  const v = verifier(); assert.match(v, /^[A-Za-z0-9_-]{64}$/); assert.notEqual(v, verifier());
+  assert.equal(await challenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'), 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', 'the S256 example of RFC 7636');
+  const u = new URL(authorizeUrl({ client: N, redirect: 'https://example.com/np/callback/', challenge: 'abc', state: 'st' }));
+  assert.equal(u.origin + u.pathname, 'https://accounts.spotify.com/authorize');
+  assert.deepEqual(Object.fromEntries(u.searchParams), { response_type: 'code', client_id: N, scope: SCOPE, redirect_uri: 'https://example.com/np/callback/', code_challenge_method: 'S256', code_challenge: 'abc', state: 'st' });
+  assert.equal(SCOPE, 'user-read-playback-state user-read-currently-playing user-modify-playback-state');
+  const kept = { state: 'st', verifier: 'v'.repeat(64), client: N };
+  assert.deepEqual(outcome('?code=AQB-x&state=st', kept), { code: 'AQB-x', client: N, verifier: kept.verifier });
+  assert.deepEqual(outcome('?error=access_denied&state=st', kept), { problem: 'cb.denied', error: 'access_denied' });
+  assert.equal(outcome('?code=c&state=other', kept).problem, 'cb.state'); assert.equal(outcome('?code=c&state=st', { ...kept, verifier: null }).problem, 'cb.state');
+  assert.equal(outcome('?state=st', kept).problem, 'cb.nocode'); assert.equal(outcome('', kept).problem, 'cb.none'); assert.equal(outcome('?code=c', {}).problem, 'cb.state');
+  assert.equal(tokenBody({ code: 'c d', redirect: 'https://example.com/np/callback/', client: N, verifier: 'v' }), `grant_type=authorization_code&code=c+d&redirect_uri=https%3A%2F%2Fexample.com%2Fnp%2Fcallback%2F&client_id=${N}&code_verifier=v`);
+  const calls = [], fake = (ok, json) => async (url, init) => { calls.push({ url, init }); return { ok, status: ok ? 200 : 400, json: async () => json }; };
+  assert.equal(await exchange({ code: 'c', redirect: 'r', client: N, verifier: 'v' }, fake(true, { access_token: 'a', refresh_token: 'R' })), 'R');
+  assert.equal(calls[0].url, 'https://accounts.spotify.com/api/token'); assert.equal(calls[0].init.method, 'POST'); assert.equal(calls[0].init.headers['Content-Type'], 'application/x-www-form-urlencoded'); assert.ok(calls[0].init.body.includes('code_verifier=v'));
+  await assert.rejects(exchange({ code: 'c', redirect: 'r', client: N, verifier: 'v' }, fake(false, { error: 'invalid_grant', error_description: 'Invalid authorization code' })), /Invalid authorization code/);
+  await assert.rejects(exchange({ code: 'c', redirect: 'r', client: N, verifier: 'v' }, async () => { throw new TypeError('Failed to fetch'); }), /no connection/);
+  assert.equal(signInText(N, 'R'), `${N}:R`); assert.deepEqual(Object.values(KEYS).sort(), ['np.spotify.client', 'np.spotify.signin', 'np.spotify.state', 'np.spotify.verifier']);
 });
 
 it("Improv's packets: Wi-Fi settings as ESPHome reads them, and answers found among the log's lines", () => {
@@ -70,12 +88,6 @@ it('the panel joins the Wi-Fi through Improv, and a wrong password says so', asy
   await assert.rejects(joinWifi(fake([packet(TYPE.ERROR, [3])]), 'a', 'b'), { key: 'wifi.err.join' });
   await assert.rejects(joinWifi(fake([packet(TYPE.ERROR, [9])]), 'a', 'b'), { key: 'wifi.err.other' });
   await assert.rejects(joinWifi(fake([]), 'a', 'b', { wait: 20 }), { key: 'wifi.err.timeout' });
-});
-
-it('only a UF2 file for the RP2040 is copied to the panel', () => {
-  const block = (family = 0xe48bff56) => { const b = new Uint8Array(512), v = new DataView(b.buffer); v.setUint32(0, 0x0a324655, true); v.setUint32(4, 0x9e5d5157, true); v.setUint32(8, 0x2000, true); v.setUint32(28, family, true); v.setUint32(508, 0x0ab16f30, true); return b; };
-  const two = new Uint8Array(1024); two.set(block()); two.set(block(), 512); assert.equal(uf2Problem(two), null);
-  assert.equal(uf2Problem(block(0xe48bff59)), 'uf2.chip'); assert.equal(uf2Problem(new Uint8Array(600)), 'uf2.partial'); assert.equal(uf2Problem(new Uint8Array(512)), 'uf2.not'); assert.equal(uf2Problem(new Uint8Array(3)), 'uf2.small');
 });
 
 it('NP1 over the cable: a reply is gathered by its number, and a refusal is an error', async () => {
@@ -100,12 +112,13 @@ it('every word of the site is in site/text.md, used, with its placeholders, and 
 
 it("the panel's status: its Wi-Fi, its own network, Spotify, and a newer version when there is one", () => {
   assert.ok(newer('0.2.10', '0.2.9') && newer('1.0.0', '0.9.9') && !newer('0.2.2', '0.2.2') && !newer('0.2.1', '0.2.2') && !newer('dev', '0.2.2'));
-  const rows = statusRows({ name: 'Now Playing', version: '0.2.1', address: '192.168.1.50', wifi: true, own_network: 'opens when Wi-Fi is lost' }, { source: 'both', spotify: 'signed in as x', memory_free: 40960, now_playing: 'Song - Artist' }, '0.2.3');
+  const rows = statusRows({ name: 'Now Playing', version: '0.2.1', board: 'cosmic-unicorn', address: '192.168.1.50', wifi: true, own_network: 'opens when Wi-Fi is lost' }, { source: 'both', spotify: 'signed in as x', memory_free: 40960, now_playing: 'Song - Artist', media_player: 'media_player.living_room  media_player.kitchen' }, '0.2.3');
   const by = k => rows.find(r => r.key === k);
   assert.deepEqual(by('status.version').note, { key: 'status.newer', vars: { site: '0.2.3', panel: '0.2.1' } });
   assert.deepEqual(by('status.wifi').value, { key: 'status.on', vars: { address: '192.168.1.50' } }); assert.equal(by('status.address').link, 'http://192.168.1.50/');
   assert.equal(by('status.own').value.text, 'opens when Wi-Fi is lost'); assert.deepEqual(by('status.spotify').value, { key: 'status.signedin' }); assert.equal(by('status.memory').value.text, '40 KB');
+  assert.equal(by('status.board').value.text, 'cosmic-unicorn'); assert.equal(by('status.player').value.text, 'media_player.living_room, media_player.kitchen', 'several players, as the panel keeps them');
   const old = statusRows({ name: 'Now Playing', version: '0.2.3', address: '' }, {}, '0.2.3');
   assert.deepEqual(old.find(r => r.key === 'status.wifi').value, { key: 'status.off' }, 'an older panel without `wifi`: no address, no Wi-Fi');
-  assert.ok(!old.some(r => r.key === 'status.address' || r.key === 'status.own' || r.key === 'status.spotify')); assert.deepEqual(old[1].tag, { key: 'status.current' });
+  assert.ok(!old.some(r => r.key === 'status.address' || r.key === 'status.own' || r.key === 'status.spotify' || r.key === 'status.board')); assert.deepEqual(old[1].tag, { key: 'status.current' });
 });

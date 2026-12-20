@@ -14,8 +14,15 @@ namespace esphome {
 namespace artpanel {
 
 /** The clock designs. */
-enum class Face : uint8_t { LARGE, CORNER, BAR, ANALOG, COUNT };
-inline const char *faceName(Face f) { static const char *const N[] = {"large", "corner", "bar", "analog"}; return (int) f < 4 ? N[(int) f] : "large"; }
+enum class Face : uint8_t { LARGE, STACKED, RING, ANALOG, PLAIN, CORNER, BAR, COUNT };
+inline const char *faceName(Face f) { static const char *const N[] = {"large", "stacked", "ring", "analog", "plain analog", "corner", "bar"}; return (int) f < (int) Face::COUNT ? N[(int) f] : "large"; }
+/** The face a setting names; `usual` for a name that is none. */
+inline Face faceOf(const char *name, Face usual) { for (int i = 0; i < (int) Face::COUNT; i++) if (!strcmp(name, faceName((Face) i))) return (Face) i; return usual; }
+/** What makes the clock readable on top of a cover: a dark plate behind it (as light as today, or darker), a dark outline or shadow
+ *  around its dots, or nothing. The analog faces take a plate or nothing: their soft lines have no outline. */
+enum class Backdrop : uint8_t { PLATE, DARK_PLATE, OUTLINE, SHADOW, NONE, COUNT };
+inline const char *backdropName(Backdrop b) { static const char *const N[] = {"plate", "dark plate", "outline", "shadow", "none"}; return (int) b < (int) Backdrop::COUNT ? N[(int) b] : "plate"; }
+inline Backdrop backdropOf(const char *name) { for (int i = 0; i < (int) Backdrop::COUNT; i++) if (!strcmp(name, backdropName((Backdrop) i))) return (Backdrop) i; return Backdrop::PLATE; }
 
 /** What fills the LEDs underneath everything else. */
 enum class Base : uint8_t { COVER, IMAGE, CLOCK, DARK };
@@ -29,6 +36,8 @@ struct Scene {
   /** A clock face over the cover or the image, or none. */
   bool clockOver = false;
   Face face = Face::LARGE, overFace = Face::CORNER;
+  /** What is behind or around the clock when it is over a picture. */
+  Backdrop backdrop = Backdrop::PLATE;
   bool hours24 = true;
   /** 0..1: how bright the picture is drawn, on top of the LEDs' own brightness (a paused cover is dimmer). */
   float level = 1;
@@ -122,9 +131,9 @@ class Screen {
     const Font &f = Font::get();
     for (; *s; x += f[*s].w + 1, s++) { const Glyph &g = f[*s]; for (int j = 0; j < 5; j++) for (int i = 0; i < g.w; i++) if (g.row[j] >> (g.w - 1 - i) & 1) dot(rgb, x + i, y + j, c); }
   }
-  /** Text in the middle of a line. */
-  static void centered(uint8_t *rgb, const char *s, int y, const uint8_t c[3]) { text(rgb, s, (W - Font::get().width(s)) / 2, y, c); }
-  static void dot(uint8_t *rgb, int x, int y, const uint8_t c[3]) { if (x >= 0 && x < W && y >= 0 && y < H) memcpy(rgb + (y * W + x) * 3, c, 3); }
+  /** Text in the middle of a line, shifted by dx. */
+  static void centered(uint8_t *rgb, const char *s, int y, const uint8_t c[3], int dx = 0) { text(rgb, s, (W - Font::get().width(s)) / 2 + dx, y, c); }
+  static void dot(uint8_t *rgb, int x, int y, const uint8_t c[3]) { if (c && x >= 0 && x < W && y >= 0 && y < H) memcpy(rgb + (y * W + x) * 3, c, 3); }
   /** Darkens a rectangle to `keep` of its light, for a plate behind letters. */
   static void shade(uint8_t *rgb, int x, int y, int w, int h, float keep) {
     const Linear &L = Linear::get(); const int k = (int) (keep * 256);
@@ -135,17 +144,30 @@ class Screen {
   /** The hour and minute as text, "9:05" or "21:05". */
   static void hhmm(const Time &t, bool h24, char *out, size_t room) { const int h = h24 ? t.hour : (t.hour + 11) % 12 + 1; snprintf(out, room, "%d:%02d", h % 100, t.minute % 100); }
 
-  /** A clock face. over: on top of a picture, so it gets a dark plate behind it. */
+  /** A clock face. over: on top of a picture, so it gets the scene's backdrop. */
   static void clock(uint8_t *rgb, Face face, const Scene &s, bool over, uint32_t now = 0) {
     const Time &t = s.time; const uint8_t *c = s.clockColor; char hm[8];
     if (!t.valid) { if (!over) noTime(rgb, s.noWifi, now); return; }
-    hhmm(t, s.hours24, hm, sizeof hm);
+    hhmm(t, s.hours24, hm, sizeof hm); const Backdrop b = over ? s.backdrop : Backdrop::NONE;
     switch (face) {
-      case Face::CORNER: { const int w = Font::get().width(hm), x = W - w - 1, y = H - 6; shade(rgb, x - 1, y - 1, w + 2, 7, .25f); text(rgb, hm, x, y, c); break; }
-      case Face::BAR: { shade(rgb, 0, H - 7, W, 7, .2f); centered(rgb, hm, H - 6, c); break; }
-      case Face::ANALOG: analog(rgb, t, c, over); break;
-      default: large(rgb, t, s.hours24, c, over);
+      case Face::CORNER: { const int w = Font::get().width(hm), x = W - w - 1, y = H - 6; plate(rgb, x - 1, y - 1, w + 2, 7, b, .25f); styled(rgb, c, b, [&](uint8_t *o, int dx, int dy, const uint8_t *k) { text(o, hm, x + dx, y + dy, k); }); break; }
+      case Face::BAR: { plate(rgb, 0, H - 7, W, 7, b, .2f); styled(rgb, c, b, [&](uint8_t *o, int dx, int dy, const uint8_t *k) { centered(o, hm, H - 6 + dy, k, dx); }); break; }
+      case Face::STACKED: stacked(rgb, t, s.hours24, c, b); break;
+      case Face::RING: ring(rgb, t, hm, c, b); break;
+      case Face::ANALOG: analog(rgb, t, c, b, true); break;
+      case Face::PLAIN: analog(rgb, t, c, b, false); break;
+      default: large(rgb, t, s.hours24, c, b);
     }
+  }
+  /** The plate behind a clock, as the backdrop wants it: `keep` of the light, a third of that for the dark plate, or none. */
+  static void plate(uint8_t *rgb, int x, int y, int w, int h, Backdrop b, float keep) { if (b == Backdrop::PLATE) shade(rgb, x, y, w, h, keep); else if (b == Backdrop::DARK_PLATE) shade(rgb, x, y, w, h, keep * .3f); }
+  /** Draws the dots of a clock as `draw(rgb, dx, dy, color)` draws them shifted by dx, dy: first in black around them for an outline (the eight
+   *  neighbors) or a shadow (down and to the right), then in the color. */
+  template <class F> static void styled(uint8_t *rgb, const uint8_t c[3], Backdrop b, F draw) {
+    static const uint8_t BLACK[3] = {0, 0, 0};
+    if (b == Backdrop::OUTLINE) { for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) if (dx || dy) draw(rgb, dx, dy, BLACK); }
+    else if (b == Backdrop::SHADOW) draw(rgb, 1, 1, BLACK);
+    draw(rgb, 0, 0, c);
   }
   /** The clock before it knows the time. Off Wi-Fi it says so, and which key shows how to set it up (the words at the bottom, panel.cpp,
    *  say the rest). On Wi-Fi it is waiting for the time from the internet or from Home Assistant: dashes, and three dots that walk. */
@@ -159,23 +181,59 @@ class Screen {
     centered(rgb, "--:--", 11, GREY);
     const int lit = (int) (now / 400 % 3); for (int i = 0; i < 3; i++) dot(rgb, 13 + i * 3, 19, i == lit ? LIT : GREY);
   }
-  /** Large digits, and the day under them. */
-  static void large(uint8_t *rgb, const Time &t, bool h24, const uint8_t c[3], bool over) {
-    const int h = h24 ? t.hour : (t.hour + 11) % 12 + 1; const bool lead = h >= 10 || h24;
-    const int wide = (lead ? 6 : 0) + 6 + 2 + 6 + 5; int x = (W - wide) / 2; const int y = 7;
-    if (over) shade(rgb, 0, y - 2, W, 21, .2f);
-    const auto big = [&](int d) { const uint8_t *rows = bigDigit(d); for (int j = 0; j < 9; j++) for (int i = 0; i < 5; i++) if (rows[j] >> (4 - i) & 1) dot(rgb, x + i, y + j, c); x += 6; };
-    if (lead) big(h / 10);
-    big(h % 10); dot(rgb, x, y + 2, c); dot(rgb, x, y + 6, c); x += 2; big(t.minute / 10); big(t.minute % 10);
+  /** Big digits (bigDigit, 5 by 9) with their top left at x, y; a colon is two dots. */
+  static void digits(uint8_t *rgb, const char *s, int x, int y, const uint8_t c[3]) {
+    for (; *s; s++) {
+      if (*s == ':') { dot(rgb, x, y + 2, c); dot(rgb, x, y + 6, c); x += 2; continue; }
+      if (*s < '0' || *s > '9') continue;
+      const uint8_t *rows = bigDigit(*s - '0'); for (int j = 0; j < 9; j++) for (int i = 0; i < 5; i++) if (rows[j] >> (4 - i) & 1) dot(rgb, x + i, y + j, c); x += 6;
+    }
+  }
+  /** How wide big digits are, with one LED between two of them. */
+  static int digitsWidth(const char *s) { int w = 0; for (; *s; s++) w += *s == ':' ? 2 : 6; return w ? w - 1 : 0; }
+  /** The day of the week and of the month, "SUN 20", in the small font, in a softer color. */
+  static void dayLine(uint8_t *rgb, const Time &t, int y, const uint8_t c[3], Backdrop b) {
     static const char *const DAYS[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"}; char day[12]; snprintf(day, sizeof day, "%s %d", DAYS[(t.weekday % 7 + 7) % 7], t.day % 100);
     uint8_t soft[3]; for (int k = 0; k < 3; k++) soft[k] = (uint8_t) (c[k] * 6 / 10);
-    centered(rgb, day, y + 12, soft);
+    styled(rgb, soft, b, [&](uint8_t *o, int dx, int dy, const uint8_t *k) { centered(o, day, y + dy, k, dx); });
   }
-  /** A round face with twelve marks and two hands, drawn with soft edges. */
-  static void analog(uint8_t *rgb, const Time &t, const uint8_t c[3], bool over) {
-    const float cx = 15.5f, cy = 15.5f, TURN = 6.2831853f; if (over) shade(rgb, 0, 0, W, H, .3f);
-    uint8_t mark[3]; for (int k = 0; k < 3; k++) mark[k] = (uint8_t) (c[k] * 5 / 10);
-    for (int i = 0; i < 12; i++) { const float a = i * TURN / 12, r = i % 3 ? 14 : 12.5f; line(rgb, cx + sinf(a) * r, cy - cosf(a) * r, cx + sinf(a) * 15, cy - cosf(a) * 15, i % 3 ? mark : c); }
+  /** Large digits, and the day under them. */
+  static void large(uint8_t *rgb, const Time &t, bool h24, const uint8_t c[3], Backdrop b) {
+    const int h = h24 ? t.hour : (t.hour + 11) % 12 + 1; char hm[8]; snprintf(hm, sizeof hm, h24 ? "%02d:%02d" : "%d:%02d", h % 100, t.minute % 100);
+    const int x = (W - digitsWidth(hm)) / 2, y = 7;
+    plate(rgb, 0, y - 2, W, 21, b, .2f);
+    styled(rgb, c, b, [&](uint8_t *o, int dx, int dy, const uint8_t *k) { digits(o, hm, x + dx, y + dy, k); });
+    dayLine(rgb, t, y + 12, c, b);
+  }
+  /** The hour over the minutes, each in big digits, and the day along the bottom. */
+  static void stacked(uint8_t *rgb, const Time &t, bool h24, const uint8_t c[3], Backdrop b) {
+    const int h = h24 ? t.hour : (t.hour + 11) % 12 + 1; char hh[4], mm[4]; snprintf(hh, sizeof hh, h24 ? "%02d" : "%d", h % 100); snprintf(mm, sizeof mm, "%02d", t.minute % 100);
+    plate(rgb, 0, 1, W, 30, b, .2f);
+    styled(rgb, c, b, [&](uint8_t *o, int dx, int dy, const uint8_t *k) { digits(o, hh, (W - digitsWidth(hh)) / 2 + dx, 3 + dy, k); digits(o, mm, (W - digitsWidth(mm)) / 2 + dx, 14 + dy, k); });
+    dayLine(rgb, t, 26, c, b);
+  }
+  /** Sixty dots around the edge: the hour marks half lit, the minutes of this hour that have passed faintly lit, the minute itself and the
+   *  hour (three dots wide) in the color, and the time in small letters in the middle. */
+  static void ring(uint8_t *rgb, const Time &t, const char *hm, const uint8_t c[3], Backdrop b) {
+    const float cx = 15.5f, cy = 15.5f, TURN = 6.2831853f;
+    uint8_t mark[3], faint[3]; for (int k = 0; k < 3; k++) { mark[k] = (uint8_t) (c[k] * 5 / 10); faint[k] = (uint8_t) (c[k] * 15 / 100); }
+    const int hour = (t.hour % 12) * 5 + t.minute / 12;
+    for (int i = 0; i < 60; i++) {
+      const float a = i * TURN / 60; const int x = (int) floorf(cx + sinf(a) * 14.6f), y = (int) floorf(cy - cosf(a) * 14.6f);
+      const int fromHour = (i - hour + 60) % 60; const bool atHour = fromHour <= 1 || fromHour == 59;
+      dot(rgb, x, y, i == t.minute || atHour ? c : i % 5 == 0 ? mark : i < t.minute ? faint : nullptr);
+    }
+    const int w = Font::get().width(hm); plate(rgb, (W - w) / 2 - 2, 11, w + 4, 9, b, .25f);
+    styled(rgb, c, b, [&](uint8_t *o, int dx, int dy, const uint8_t *k) { centered(o, hm, 13 + dy, k, dx); });
+  }
+  /** A round face with two hands, drawn with soft edges: with twelve marks, or plain with four faint ones. */
+  static void analog(uint8_t *rgb, const Time &t, const uint8_t c[3], Backdrop b, bool marks) {
+    const float cx = 15.5f, cy = 15.5f, TURN = 6.2831853f; plate(rgb, 0, 0, W, H, b, .3f);
+    uint8_t mark[3]; for (int k = 0; k < 3; k++) mark[k] = (uint8_t) (c[k] * (marks ? 5 : 3) / 10);
+    for (int i = 0; i < 12; i++) {
+      if (!marks && i % 3) continue;
+      const float a = i * TURN / 12, r = i % 3 ? 14 : 12.5f; line(rgb, cx + sinf(a) * r, cy - cosf(a) * r, cx + sinf(a) * 15, cy - cosf(a) * 15, i % 3 || !marks ? mark : c);
+    }
     const float m = (t.minute + t.second / 60.f) * TURN / 60, h = ((t.hour % 12) + t.minute / 60.f) * TURN / 12;
     line(rgb, cx, cy, cx + sinf(h) * 7.5f, cy - cosf(h) * 7.5f, c); line(rgb, cx, cy, cx + sinf(m) * 11.5f, cy - cosf(m) * 11.5f, c);
   }

@@ -10,30 +10,9 @@
 #include <cstring>
 #include <string>
 #include "media.h"
-#include "verify.h"
 
 namespace esphome {
 namespace artpanel {
-
-/** What the panel asks Spotify to allow: reading what plays, and playing, pausing, skipping and the volume (these need Premium). */
-inline constexpr const char *SPOTIFY_SCOPES = "user-read-playback-state user-read-currently-playing user-modify-playback-state";
-/** The redirect address for signing in through a computer's loopback, when no page of the site is used: Spotify allows HTTP only there. */
-inline constexpr const char *SPOTIFY_LOOPBACK = "http://127.0.0.1:43117/callback";
-
-/** Bytes as base64url without padding (RFC 4648, section 5), as PKCE wants it. */
-inline std::string base64url(const uint8_t *data, size_t n) {
-  static const char A[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-  std::string out; out.reserve((n * 4 + 2) / 3);
-  for (size_t i = 0; i < n; i += 3) {
-    const uint32_t v = (uint32_t) data[i] << 16 | (i + 1 < n ? (uint32_t) data[i + 1] << 8 : 0) | (i + 2 < n ? data[i + 2] : 0);
-    out += A[v >> 18 & 63]; out += A[v >> 12 & 63]; if (i + 1 < n) out += A[v >> 6 & 63]; if (i + 2 < n) out += A[v & 63];
-  }
-  return out;
-}
-/** The code verifier: 48 random bytes as 64 letters of base64url (RFC 7636 wants 43 to 128 of them). */
-inline std::string pkceVerifier(const uint8_t random[48]) { return base64url(random, 48); }
-/** The code challenge: base64url of the SHA-256 of the verifier (method S256). */
-inline std::string pkceChallenge(const std::string &verifier) { Sha256 s; s.add(verifier.data(), verifier.size()); uint8_t h[32]; s.end(h); return base64url(h, 32); }
 
 /** A text for an address or a form: letters, digits and -._~ stay, everything else is %XX. */
 inline std::string urlEncode(const std::string &s) {
@@ -41,46 +20,7 @@ inline std::string urlEncode(const std::string &s) {
   for (unsigned char c : s) { if (isalnum(c) || c == '-' || c == '.' || c == '_' || c == '~') out += (char) c; else { snprintf(hex, sizeof hex, "%%%02X", c); out += hex; } }
   return out;
 }
-inline std::string urlDecode(const std::string &s) {
-  std::string out;
-  for (size_t i = 0; i < s.size(); i++) {
-    if (s[i] == '+') out += ' ';
-    else if (s[i] == '%' && i + 2 < s.size() && isxdigit((unsigned char) s[i + 1]) && isxdigit((unsigned char) s[i + 2])) { out += (char) strtol(s.substr(i + 1, 2).c_str(), nullptr, 16); i += 2; }
-    else out += s[i];
-  }
-  return out;
-}
-/** One parameter of a query (the part after ?, or a whole address with one), decoded; empty when it is not there. */
-inline std::string queryValue(const std::string &query, const char *name) {
-  size_t at = query.find('?'); at = at == std::string::npos ? 0 : at + 1; const size_t hash = query.find('#'); const std::string key = std::string(name) + "=";
-  const size_t end = hash == std::string::npos ? query.size() : hash;
-  while (at < end) {
-    const size_t amp = query.find('&', at), stop = amp == std::string::npos || amp > end ? end : amp;
-    if (!query.compare(at, key.size(), key)) return urlDecode(query.substr(at + key.size(), stop - at - key.size()));
-    at = stop + 1;
-  }
-  return std::string();
-}
-
-/** The `state` of a sign-in: "np1_" and 32 hex digits that only this panel knows, "_" and how the browser reached the panel (an address in the
- *  home's network, with a port when it has one). The page that Spotify sends the browser back to (site/src/callback) reads the address from
- *  it and sends the browser on to the panel; the panel takes the answer only with its own hex digits. */
-inline std::string spotifyState(const std::string &nonceHex, const std::string &host) { return "np1_" + nonceHex + "_" + host; }
-inline bool spotifyStateNonce(const std::string &state, std::string &nonce) {
-  if (state.compare(0, 4, "np1_") || state.size() < 4 + 32 + 2 || state[36] != '_') return false;
-  for (int i = 4; i < 36; i++) if (!isxdigit((unsigned char) state[i])) return false;
-  nonce = state.substr(4, 32); return true;
-}
-
-/** The address of Spotify's sign-in page for this panel. */
-inline std::string spotifyAuthorize(const std::string &client, const std::string &redirect, const std::string &challenge, const std::string &state) {
-  return "https://accounts.spotify.com/authorize?response_type=code&client_id=" + urlEncode(client) + "&scope=" + urlEncode(SPOTIFY_SCOPES) +
-         "&redirect_uri=" + urlEncode(redirect) + "&code_challenge_method=S256&code_challenge=" + challenge + "&state=" + urlEncode(state);
-}
-/** The bodies of the two requests for a token (application/x-www-form-urlencoded). No client secret: PKCE needs none. */
-inline std::string spotifyCodeBody(const std::string &client, const std::string &code, const std::string &redirect, const std::string &verifier) {
-  return "grant_type=authorization_code&code=" + urlEncode(code) + "&redirect_uri=" + urlEncode(redirect) + "&client_id=" + urlEncode(client) + "&code_verifier=" + urlEncode(verifier);
-}
+/** The body of the request for a fresh access token (application/x-www-form-urlencoded). No client secret: the sign-in used PKCE. */
 inline std::string spotifyRefreshBody(const std::string &client, const std::string &refresh) { return "grant_type=refresh_token&refresh_token=" + urlEncode(refresh) + "&client_id=" + urlEncode(client); }
 /** A client ID as Spotify's dashboard shows it: 32 hex digits. */
 inline bool spotifyClientLooksRight(const std::string &id) { if (id.size() != 32) return false; for (char c : id) if (!isxdigit((unsigned char) c)) return false; return true; }

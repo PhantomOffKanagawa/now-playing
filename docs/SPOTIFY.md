@@ -1,9 +1,10 @@
 # Spotify on the panel
 
 Since 0.2.0 the panel can ask Spotify itself what plays, with no Home Assistant. The owner makes a Spotify "app" of their own (Spotify's rule
-for every such device), gives the panel its client ID, and signs in once on the panel's page. The panel then keeps a refresh token in its
-settings, asks Spotify what plays every few seconds, and shows the cover through the same pipeline as Home Assistant's covers: crossfade,
-title, progress bar, paused and idle screens. The keys play, pause, skip and change the volume through Spotify.
+for every such device) and signs in once on the setup site, which hands the panel the sign-in: over USB, or as a text to paste into Home
+Assistant. The panel then keeps a refresh token in its settings, asks Spotify what plays every few seconds, and shows the cover through the
+same pipeline as Home Assistant's covers: crossfade, title, progress bar, paused and idle screens. The keys play, pause, skip and change the
+volume through Spotify.
 
 Home Assistant's own Spotify integration still works as before: choose its `media_player` as for any other player.
 
@@ -12,10 +13,8 @@ Home Assistant's own Spotify integration still works as before: choose its `medi
 1. Open [Spotify's developer dashboard](https://developer.spotify.com/dashboard) and sign in. **The account that makes the app needs Spotify
    Premium** (since February 2026). Apps start in the *Personal* tier, which is all a panel needs.
 2. **Create app**: any name and description, tick **Web API**.
-3. Under **Redirect URIs**, add the redirect URI exactly, with the trailing slash where there is one:
-   - with the setup site: `<the site's address>callback/`, such as `https://example.com/now-playing/callback/` (the site shows it with a Copy button), or
-   - without the site: `http://127.0.0.1:43117/callback`.
-   Both can be registered at once.
+3. Under **Redirect URIs**, add the setup site's callback page exactly, with its trailing slash: `<the site's address>callback/`, such as
+   `https://example.com/now-playing/callback/`. The site shows it with a Copy button.
 4. Copy the app's **Client ID** (32 hex digits) from its settings. The client secret is not needed: the panel uses PKCE.
 5. Other people's accounts (up to five in the Personal tier): add each under **User Management** with their name and Spotify e-mail. The
    owner's own account works without this.
@@ -36,28 +35,31 @@ renamed to the Personal tier),
 
 ## Signing in
 
-The panel cannot show a browser, and Spotify sends the browser back only to an https address or to 127.0.0.1. So:
+The panel cannot show a browser, and Spotify sends the browser back only to an https address. So the setup site signs in, and the panel
+only gets the result:
 
-1. On the panel's page `http://<panel>/spotify`, the owner enters the client ID (or sends it over USB from the setup site) and presses
-   **Sign in with Spotify**. The page posts `/api/spotify/login?host=<location.host>`.
-2. The panel makes a code verifier (48 random bytes from the RP2040's `get_rand_32`, as base64url), its S256 challenge, and a `state` of
-   `np1_<32 random hex digits>_<host>`. The verifier and the hex digits stay on the panel. The page then opens
+1. On the site's Spotify step, the owner enters the client ID and presses **Sign in with Spotify**. The site makes a code verifier (64
+   random letters) and its S256 challenge, keeps them in the tab's session storage with a random `state`, and opens
    `https://accounts.spotify.com/authorize?...` with the scopes `user-read-playback-state user-read-currently-playing user-modify-playback-state`.
-3. Spotify sends the browser to the redirect URI with `code` and `state`.
-   - **The site's callback page** (`site/src/callback/`) reads the host from `state` and sends the whole page to
-     `http://<host>/spotify/callback?code=...&state=...` with `location.replace`. A top-level navigation from https to http is allowed; a
-     fetch would be blocked as mixed content. It goes only to addresses of a home network (10/8, 172.16/12, 192.168/16, 169.254/16, or a
-     name ending in `.local`, with a port or without), so it cannot be used to send anyone elsewhere. It keeps nothing, and is never cached.
-   - **With 127.0.0.1**, the browser shows an error page (nothing listens there). The owner copies the address from the address bar and
-     pastes it into the panel's page, which posts it to `/api/spotify/answer`. The same works when a browser refuses the hop from the
-     callback page to the panel.
-4. The panel takes the answer only with its own hex digits (compared in constant time), within 15 minutes of starting, and once. It posts
-   the code with the verifier to `https://accounts.spotify.com/api/token` and keeps the refresh token in its settings (`spotify-token`). The
-   access token lives only in memory, for its hour less two minutes. When Spotify sends a new refresh token, the panel keeps the new one.
+2. Spotify sends the browser to the redirect URI, the site's `callback/` page, with `code` and `state`. The page checks the state, posts
+   the code with the verifier to `https://accounts.spotify.com/api/token` (Spotify allows that from a browser: PKCE, no client secret), and
+   goes back to the site's Spotify step with the refresh token in session storage. It keeps nothing else and is never cached.
+3. The site hands the panel the sign-in as one text, `<client ID>:<refresh token>`:
+   - **over USB**, when the panel is connected: into the text entity **Spotify sign-in**, as any setting; or
+   - **through Home Assistant**: the site shows the text with a Copy button, and the owner pastes it into **Spotify sign-in** on the panel's
+     device page (under Configuration). Home Assistant keeps the paste in its history for its retention period, as it does any action.
+   The site forgets the text once it is handed over, or when the tab closes.
+4. The panel keeps the client ID and the token (`spotify-client`, `spotify-token`), asks Spotify for an access token at once, and shows
+   SPOTIFY OK on the LEDs, or SPOTIFY NO with the reason in the sensor **Spotify**. The access token lives only in memory, for its hour less
+   two minutes. When Spotify sends a new refresh token, the panel keeps the new one.
 
-The refresh token is never written to the log, never an entity, never in `/api/state`, never sent over USB (it is no entity, so `list`
-cannot show it), and never sent to Home Assistant. **Forget Spotify** (a button in Home Assistant, over USB, and on the panel's page)
-erases it. Erasing the panel (both brightness keys) erases it too. The client ID is not a secret.
+The entity **Spotify sign-in** never has a state: it takes the text and publishes an empty one. The refresh token is never written to the
+log, never an entity's state, never in `/api/state`, never readable over USB (`list` and `get` show the entity empty), and never sent to Home
+Assistant by the panel. **Forget Spotify** (a button in Home Assistant and over USB) erases it. Erasing the panel (both brightness keys)
+erases it too. The client ID is not a secret.
+
+The browser then needs no way to reach the panel: not its address, not the home network. A panel without Home Assistant takes the sign-in
+over USB.
 
 ## Asking what plays
 
@@ -125,15 +127,14 @@ addresses are fetched without a check, as before.
 
 | Where | What |
 |---|---|
-| `firmware/components/artpanel/spotify.h` | PKCE, the sign-in's address and state, the JSON reader, the answers, the schedule: tested on a computer (`npm test`, check `spotify`, with answers shaped like Spotify's in `test/fixtures/spotify/`) |
+| `firmware/components/artpanel/spotify.h` | The JSON reader, the answers, the schedule: tested on a computer (`npm test`, check `spotify`, with answers shaped like Spotify's in `test/fixtures/spotify/`) |
 | `spotify_link.h`, `spotify.cpp` | The requests, on the chip |
 | `roots.h` | The roots, as PEM |
-| `api.cpp` | `/spotify`, `/spotify/callback`, `/api/spotify*` |
-| `site/src/callback/` | The redirect URI's page |
+| `api.cpp` | `/api/spotify` (client ID and source) and `/api/spotify/forget`, for automations |
+| `site/src/` | The sign-in itself (PKCE, the token request) and `callback/`, the redirect URI's page |
 
 ## Not done
 
-- Signing in does not work from the panel's own network (the hotspot), because it needs the internet. Enter the client ID there or over
-  USB, and sign in once the panel is on the home's Wi-Fi.
+- The sign-in reaches a panel without Home Assistant only over USB.
 - None of this has run against Spotify yet: there was no account to try it with while it was written. The parts that need no network
   are tested. The requests, and the memory they take, have to be watched on a panel the first time (the log says it all).

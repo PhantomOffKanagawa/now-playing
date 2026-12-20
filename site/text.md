@@ -22,7 +22,7 @@ Now Playing
 ### app.description
 > When the page is installed as an app. Fits 120.
 
-Set up a Now Playing panel: install, Wi-Fi, Spotify, Home Assistant and every setting.
+Set up a Now Playing panel: install, Wi-Fi, Home Assistant, Spotify and every setting.
 
 ### foot.source
 > The footer. {repository} is the address of the source.
@@ -47,7 +47,7 @@ Now Playing: set up a panel
 ### install.description
 > Search results and link previews. Fits 160.
 
-Put Now Playing on a Cosmic Unicorn: download one file, hold BOOTSEL, drag it on, give it Wi-Fi, then Spotify or Home Assistant.
+Put Now Playing on a Cosmic Unicorn: download one file, hold BOOTSEL, drag it on, give it Wi-Fi, then Home Assistant or Spotify.
 
 ### install.heading
 
@@ -55,7 +55,7 @@ Put it on a panel
 
 ### install.intro
 
-The cover of what plays, on 32 × 32 LEDs. Three steps put the firmware on the panel, then it needs Wi-Fi and something to follow: Spotify, Home Assistant, or both. All you need is a USB cable.
+The cover of what plays, on 32 × 32 LEDs. Three steps put the firmware on the panel, then it needs Wi-Fi and something to follow: Home Assistant, Spotify, or both. No tools beyond a USB cable.
 
 ### board.name
 
@@ -68,7 +68,7 @@ Pimoroni Cosmic Unicorn
 ### usb.unsupported
 > At the top when the browser cannot use USB serial ports.
 
-This browser cannot talk to the panel over USB. Installing works in every browser; Wi-Fi, the panel's status, settings and the log over the cable need Chrome or Edge on a computer. Without them the panel sets up with a phone: see step 5.
+This browser cannot talk to the panel over USB. Installing works in every browser; Wi-Fi, the panel's status, settings and the log over the cable need Chrome or Edge on a computer. Without them the panel takes its Wi-Fi from a phone: see step 4.
 
 ## Setup / 1. Download
 
@@ -115,77 +115,29 @@ Copy `{file}` onto the drive. The drive goes away by itself, the panel restarts,
 
 Your computer may complain that the drive was removed without ejecting it. That is normal here. A panel that runs Now Playing already updates itself over Wi-Fi: from Home Assistant, or from its own page.
 
-### step.drag.page
+## Setup / 4. Wi-Fi
 
-Or let this page copy it (Chrome or Edge on a computer): choose the file, then the `RPI-RP2` drive. The page checks first that the file is firmware for this chip.
+### step.wifi.title
 
-### copy.pick
-> A button. Fits 24.
+Give it your Wi-Fi
 
-Choose the .uf2 file
+### step.wifi.text
 
-### copy.go
-> A button. Fits 24.
+The panel needs Wi-Fi for covers and the time. Two ways:
 
-Copy it to RPI-RP2
+### step.wifi.usb
 
-### copy.ok
-> {name} is the file's name, {kb} its size.
+From this page, over the USB cable
 
-{name}: firmware for the RP2040, {kb} KB. Now copy it to the RPI-RP2 drive.
+### usb.note
+> Under the buttons of the USB card.
 
-### copy.nowrite
-
-{name}: firmware for the RP2040, {kb} KB. This browser cannot write to a drive: copy the file onto RPI-RP2 yourself.
-
-### copy.notdrive
-> Asked before copying to a folder that is not the drive.
-
-This does not look like the RPI-RP2 drive: it has no INFO_UF2.TXT of the RP2040. Copy anyway?
-
-### copy.busy
-
-Copying…
-
-### copy.done
-
-Copied. The drive disappears and the panel starts with the new firmware.
-
-### copy.fail
-> {error} is the browser's own message.
-
-Could not copy: {error}
-
-### uf2.small
-
-This is not a firmware file: it is too small.
-
-### uf2.partial
-
-This is not a whole UF2 file: its size is not a multiple of 512 bytes.
-
-### uf2.not
-
-This is not a UF2 file.
-
-### uf2.chip
-
-This UF2 file is not for the RP2040 chip of the Cosmic Unicorn.
-
-## Setup / 4. Connect
-
-### step.connect.title
-
-Connect to it over USB
-
-### step.connect.text
-
-Leave the panel plugged in and showing Now Playing, not the RPI-RP2 drive. Press the button and choose the panel in the list your browser shows: a Pico, often named "Board CDC" or "ttyACM". The page then shows what the panel says about itself. The Wi-Fi, the settings and the log below use the same connection.
+Chrome or Edge on a computer, not a phone. Leave the panel plugged in after step 3, showing Now Playing and not the RPI-RP2 drive. Press the button and choose the panel in the list your browser shows: a Pico, often named "Board CDC" or "ttyACM". The page then shows what the panel says about itself and asks for your Wi-Fi. The settings in step 7 and the log use the same connection.
 
 ### usb.connect
-> A button. Fits 24.
+> A button. Fits 32.
 
-Connect to the panel
+Connect to the panel over USB
 
 ### usb.disconnect
 > A button. Fits 24.
@@ -221,6 +173,10 @@ Panel
 
 Version
 
+### status.board
+
+Board
+
 ### status.address
 
 Address
@@ -239,7 +195,7 @@ Shows covers from
 
 ### status.player
 
-Home Assistant's player
+Home Assistant's players
 
 ### status.playing
 
@@ -262,10 +218,6 @@ on Wi-Fi at {address}
 
 not on Wi-Fi
 
-### status.page
-
-open its page
-
 ### status.none
 > For a value the panel does not report.
 
@@ -287,95 +239,6 @@ Version {site} is available; the panel runs {panel}. Install it with steps 1 to 
 ### status.current
 
 up to date
-
-## Setup / The log
-
-### log.show
-> A button. Fits 16.
-
-Show the log
-
-### log.hide
-
-Hide the log
-
-### log.label
-> Read aloud for the log.
-
-The panel's log
-
-### log.idle
-
-Not connected
-
-### log.open
-
-Connected: the panel's log, live
-
-### log.lost
-
-The panel went away. Plug it in again and connect.
-
-### log.pause
-> The log's buttons. Each fits 12.
-
-Pause
-
-### log.goon
-
-Go on
-
-### log.clear
-
-Clear
-
-### log.copy
-
-Copy
-
-### log.copied
-> {n} is a number.
-
-Copied {n} lines
-
-### log.nocopy
-
-The browser did not allow copying
-
-### log.save
-
-Save as file
-
-### log.close
-
-Close
-
-### log.never
-
-The log never shows passwords or tokens.
-
-### port.none
-
-No port chosen.
-
-### port.fail
-> {error} is the browser's own message.
-
-Could not open the port: {error}
-
-## Setup / 5. Wi-Fi
-
-### step.wifi.title
-
-Give it your Wi-Fi
-
-### step.wifi.text
-
-The panel needs Wi-Fi for covers and the time. Two ways:
-
-### step.wifi.usb
-
-From this page, over the USB cable
 
 ### wifi.ssid
 > A field's label. Fits 30.
@@ -460,15 +323,120 @@ Once joined, a phone opens the panel's page by itself, as in a hotel, or says "S
 
 Rather keep the panel off Wi-Fi? Hold both volume keys for two seconds: HOTSPOT OFF shows, and the panel opens no network of its own, also after a power cut. A press of volume + or volume − opens it again.
 
+## Setup / The log
+
+### log.show
+> A button. Fits 16.
+
+Show the log
+
+### log.hide
+
+Hide the log
+
+### log.label
+> Read aloud for the log.
+
+The panel's log
+
+### log.idle
+
+Not connected
+
+### log.open
+
+Connected: the panel's log, live
+
+### log.lost
+
+The panel went away. Plug it in again and connect.
+
+### log.pause
+> The log's buttons. Each fits 12.
+
+Pause
+
+### log.goon
+
+Go on
+
+### log.clear
+
+Clear
+
+### log.copy
+
+Copy
+
+### log.copied
+> {n} is a number.
+
+Copied {n} lines
+
+### log.nocopy
+
+The browser did not allow copying
+
+### log.save
+
+Save as file
+
+### log.close
+
+Close
+
+### log.never
+
+The log never shows passwords or tokens.
+
+### port.none
+
+No port chosen.
+
+### port.fail
+> {error} is the browser's own message.
+
+Could not open the port: {error}
+
+## Setup / 5. Home Assistant
+
+### step.ha.title
+
+Add it to Home Assistant
+
+### ha.find
+
+Home Assistant finds the panel by itself: Settings, Devices & services, **Discovered**, ESPHome "Now Playing". Add it. If it is not offered, add the ESPHome integration by hand and enter the panel's address, which step 4 shows once the panel is on Wi-Fi.
+
+### ha.player
+
+When it is added, Home Assistant asks for the **Media player**: the entity IDs of up to four players, separated by spaces, such as `media_player.living_room media_player.kitchen`. The panel shows the one that plays; when two play, the one that started last. The setting is on the panel's device page too, for later.
+
+### ha.voice
+
+A voice assistant's own speaker, an entity like `media_player.kitchen_voice_assistant_media_player`, reports only whether it plays, without a title or a cover. Follow its **Music Assistant** player instead. The panel's **Now playing** sensor says so when it meets such a player.
+
+### ha.address
+
+The covers come from Home Assistant. The panel takes Home Assistant to be where it connects from, at port 8123, so there is nothing to enter. Only when no covers come (a proxy, HTTPS, another port), write how the panel reaches it into **Home Assistant address**, such as `http://192.168.1.10:8123`.
+
+### ha.actions
+
+In the ESPHome integration's options for the panel (Settings, Devices & services, ESPHome, the panel, Configure), allow it to perform Home Assistant actions, so that its keys can play, pause and skip.
+
+### ha.source
+
+**Source** chooses what the panel follows: *Home Assistant*, *Spotify*, or *both*: Spotify while it plays, Home Assistant's player otherwise.
+
 ## Setup / 6. Spotify
 
 ### step.spotify.title
 
-Follow Spotify, straight from the panel
+Spotify, if you like
 
 ### step.spotify.text
 
-The panel can ask Spotify itself what plays, with no Home Assistant. Spotify wants every such device to have an app of its owner's. Making one takes five minutes:
+The panel can ask Spotify itself what plays, with no Home Assistant. Spotify wants every such device to have an app of its owner's; making one takes five minutes. You sign in here, on this page: the browser never needs to reach the panel.
 
 ### spotify.s1
 
@@ -499,102 +467,86 @@ Copy
 
 Copied
 
-### spotify.give
+### spotify.then
 
-Then give the panel the client ID:
+Then sign in with the account that listens:
 
 ### spotify.client
 > A field's label.
 
 Client ID
 
-### spotify.source
+### spotify.signin
+> A button. Fits 24.
 
-Show covers from
-
-### source.spotify
-> The choices of Show covers from. Each fits 40.
-
-Spotify
-
-### source.both
-
-Spotify when it plays, else Home Assistant
-
-### source.ha
-
-Home Assistant only
-
-### spotify.send
-> A button. Fits 20.
-
-Send over USB
+Sign in with Spotify
 
 ### spotify.bad
 
 A client ID is 32 letters and digits: copy it from the app's settings.
 
+### spotify.insecure
+
+Signing in needs this page served over https; opened from a file or over plain http, the browser will not make the key.
+
+### spotify.going
+
+Going to Spotify…
+
+### spotify.have
+> Over the sign-in, after Spotify sent the browser back.
+
+Spotify signed you in. The panel needs the result:
+
 ### spotify.sending
 
-Sending…
+Handing it to the panel over USB…
 
 ### spotify.sent
 
-The panel has it. Now sign in on its page.
+The panel took the sign-in. Its LEDs say SPOTIFY OK, or SPOTIFY NO with the reason in the Spotify row of step 4.
 
-### spotify.nowifi
+### spotify.usbfail
+> {error} is the panel's or the browser's own message.
 
-The panel has it, but no Wi-Fi yet: do step 5 first, then sign in on its page.
+The panel did not take it: {error}. Paste it in Home Assistant instead, or connect again and reload this page.
 
-### spotify.signin
-> {page} is a link to the panel's page, or words about where it is.
+### spotify.paste
 
-Then sign in on the panel's own page: {page}, in a browser in the same network, and press **Sign in with Spotify**. No cable? Enter the client ID on that page as well.
+In Home Assistant, open the panel's device page and, under **Configuration**, paste this into **Spotify sign-in**. The panel takes it and shows SPOTIFY OK. Home Assistant keeps what is pasted there in its history for its retention period.
 
-### spotify.where
-> Instead of a link while the panel's address is not known.
+### spotify.signin.label
+> Read aloud for the box with the sign-in text.
 
-`http://<the panel's address>/spotify`
+The Spotify sign-in, to paste into Home Assistant
 
-### spotify.after
+### spotify.usbinstead
+> A link to step 4. Fits 40.
 
-After you allow it, Spotify sends you to this site's [callback page](callback/), which sends you straight back to the panel in your home network. The panel keeps its sign-in to itself: it never leaves the panel, not even to Home Assistant. **Forget Spotify** on its page removes it.
+Connect the panel over USB instead
+
+### spotify.forget
+> A button. Fits 16.
+
+Forget it here
+
+### spotify.forgotten
+
+Forgotten. Sign in again whenever you like.
+
+### spotify.keeps
+
+This page keeps the sign-in only in this tab, until it is handed over or forgotten. Closing the tab forgets it too.
 
 ### spotify.premium
 
-Playing, pausing, skipping and the volume from the panel's keys need Premium on the account that listens; without it the panel shows NEEDS PREMIUM.
+Playing, pausing, skipping and the volume from the panel's keys need Premium on the account that listens; without it the panel shows NEEDS PREMIUM. Reading what plays does not need Premium.
 
-## Setup / 7. Home Assistant
-
-### step.ha.title
-
-Or follow Home Assistant
-
-### ha.s1
-
-Home Assistant finds the panel by itself: Settings, Devices & services, **Discovered**, ESPHome "Now Playing". Add it.
-
-### ha.s2
-
-On the device's page, write the media player to follow into **Media player**, such as `media_player.living_room`.
-
-### ha.s3
-
-The covers come from Home Assistant. The panel takes it to be where it connects from, at its usual port. If Home Assistant is behind a proxy, on HTTPS or another port, write how the panel reaches it into **Home Assistant address**, such as `http://192.168.1.10:8123`.
-
-### ha.s4
-
-In the ESPHome integration's options for the panel, allow it to perform Home Assistant actions, so that its keys can play, pause and skip.
-
-### ha.both
-
-Both at once: set **Source** to *both*, and the panel shows Spotify while it plays and Home Assistant's player otherwise.
-
-## Setup / 8. Settings
+## Setup / 7. Settings
 
 ### step.settings.title
 
-Every setting over the cable, if you like
+Settings over the cable, if you like
 
 ### step.settings.text
 
@@ -800,42 +752,43 @@ on its LEDs
 ### cb.title
 > The browser tab of the page Spotify sends the browser back to. Fits 60.
 
-Now Playing: back to the panel
+Now Playing: signing in to Spotify
 
 ### cb.heading
 
-Back to your panel
+Signing in
 
-### cb.sending
+### cb.working
 
-Sending you back to the panel…
+Asking Spotify for the sign-in…
 
-### cb.error
+### cb.denied
 > {error} is Spotify's word for what went wrong.
 
-Spotify says: {error}. Telling the panel…
+Spotify says: {error}. Nothing was signed in.
 
-### cb.manual
-> {go} is the panel's address with Spotify's answer.
+### cb.exchange
+> {error} is Spotify's word for what went wrong.
 
-If nothing happens, [open the panel]({go}). If that does not open either, copy the whole address of this page from the address bar, open the panel's page `http://<its address>/spotify`, and paste it there.
+Spotify did not give the sign-in: {error}.
 
-### cb.keeps
+### cb.state
 
-This page only passes Spotify's answer on to the panel in your home network. It keeps nothing and sends nothing anywhere else.
+This answer from Spotify is not for a sign-in that this browser started. Start again on the setup page, in the same tab.
 
 ### cb.none
 
-This page is where Spotify sends you after you allow a Now Playing panel. Start on the panel's own page: `http://<its address>/spotify`.
-
-### cb.foreign
-
-This answer from Spotify is not for a Now Playing panel.
-
-### cb.public
-
-The panel's address in this answer is not in a home network, so this page does not go there.
+This page is where Spotify sends you after you allow a Now Playing panel. Start on the setup page, under Spotify.
 
 ### cb.nocode
 
 Spotify sent neither a code nor an error.
+
+### cb.back
+> A link to the setup page. Fits 30.
+
+Back to the setup page
+
+### cb.keeps
+
+This page speaks only to Spotify, and keeps the sign-in only in this tab until the setup page hands it to the panel.

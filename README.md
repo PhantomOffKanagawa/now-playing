@@ -5,12 +5,15 @@ media player of Home Assistant, or Spotify directly, fetches the cover, shrinks 
 it shows a clock, a picture or an animation of your own, or nothing.
 
 - **Any player.** Spotify, Sonos, Music Assistant, Plex, a TV, a Cast device: anything Home Assistant shows as a `media_player` with a picture.
-  The player is chosen while the panel runs, in Home Assistant or on the panel's own page; there is nothing to rebuild.
-- **Spotify without Home Assistant.** Sign in once on the panel's own page with a Spotify app of your own; the panel asks Spotify
-  what plays and its keys control it ([docs/SPOTIFY.md](docs/SPOTIFY.md)). Or both: Spotify while it plays, Home Assistant's player otherwise.
+  Up to four players at once: the one that plays is shown. They are chosen while the panel runs, in Home Assistant or on the panel's own
+  page; there is nothing to rebuild.
+- **Spotify without Home Assistant.** Sign in once on the setup site with a Spotify app of your own, hand the panel the sign-in over USB or
+  through Home Assistant, and the panel asks Spotify what plays; its keys control it ([docs/SPOTIFY.md](docs/SPOTIFY.md)). Or both: Spotify
+  while it plays, Home Assistant's player otherwise.
 - **Covers decoded on the panel.** JPEG (decoded at 1/2, 1/4 or 1/8 of its size while it is read), PNG and GIF, shrunk by area in linear
   light and tuned for LEDs (saturation, a floor for the dimmest steps, white balance). The LEDs keep moving while a cover loads.
-- **Clock faces.** Large digits with the day, a small clock in the corner, a bar, or an analog face: as the idle screen, when paused, or over the cover.
+- **Clock faces.** Large digits with the day, the hour over the minutes, a ring of sixty dots, an analog face with marks or plain, a small clock
+  in the corner, or a bar: as the idle screen, when paused, or over the cover, where a plate, an outline or a shadow keeps it readable.
 - **Idle screen.** The clock, a picture or animated GIF you upload (kept on the panel, up to 48 frames), the last cover dimmed, or dark.
 - **Title and artist** pass once along the bottom when the track changes (optional), and a **progress bar** (optional).
 - **Night mode** by the clock, by the room's light (the panel's own light sensor), or both: dim, a clock, or dark. **Auto brightness**
@@ -51,19 +54,19 @@ it shows a clock, a picture or an animation of your own, or nothing.
    network **Now Playing** that the panel opens (its LEDs show the password and a QR code that joins it), and choose your network on the page that
    opens. The volume keys show the password again, and holding both turns the panel's own network off or on.
 
-4. **Home Assistant** finds the panel by itself (Settings > Devices & services > Discovered: ESPHome). Add it. **Or Spotify:** open
-   `http://<the panel's address>/spotify` and follow [docs/SPOTIFY.md](docs/SPOTIFY.md).
+4. **Home Assistant** finds the panel by itself (Settings > Devices & services > Discovered: ESPHome). Add it; it asks which player to
+   follow. **Or Spotify:** the setup site's Spotify step, or [docs/SPOTIFY.md](docs/SPOTIFY.md).
 
 ## The setup site
 
-It is published by `.forgejo/workflows/site.yml` to the cluster's git-pages at https://phantomoffkanagawa.pages.spooo.ky/now-playing/ (home network only), and release builds use its `callback/` as the default Spotify redirect URI.
+It is published by `.forgejo/workflows/site.yml` to the cluster's git-pages at https://phantomoffkanagawa.pages.spooo.ky/now-playing/ (home network only). Its `callback/` page is the redirect URI of a Spotify app that signs in through it.fault Spotify redirect URI.
 
 `site/` is a static site that walks an owner through all of the above in a browser, in numbered steps with drawings like the install page
 of the sister project Tidepool: download and copy the firmware, connect over USB and see what the panel says about itself (its version and
 whether a newer one is out, its address and Wi-Fi, its own network, what it follows, memory, Spotify's sign-in), Wi-Fi over USB (Improv)
 or with a phone through the panel's own network, making a Spotify app, Home Assistant, every setting over USB as the panel lists it, and
-the log (pause, clear, copy, save). It installs as an app and works on phones (without USB there). Its `callback/` page is the redirect URI
-for Spotify's sign-in: it sends the browser on to the panel in the home's network.
+the log (pause, clear, copy, save). It installs as an app and works on phones (without USB there). Signing in to Spotify happens on the
+site: its `callback/` page is the redirect URI, and the site hands the panel the sign-in over USB or as a text to paste into Home Assistant.
 
 Every word of the site is in [site/text.md](site/text.md), with notes on where each text shows. Change the words there; `npm run site`
 checks the file first (`node site/text.mjs check` alone) and says by key what is missing, unused or lacks a placeholder.
@@ -72,24 +75,27 @@ checks the file first (`node site/text.mjs check` alone) and says by key what is
 npm run site                                              # site/dist for http://localhost:8125/ (to try it)
 npm run site -- --serve                                   # and serve it on this computer
 npm run site -- --address https://example.com/now-playing/   # for where it will be served: the redirect URI is <address>callback/
-npm run esphome -- --site https://example.com/now-playing/   # new panels use that redirect URI without being told
 ```
 
 Serve `site/dist` from any https host. Nothing is deployed by this repository.
 
 ## Home Assistant
 
-### Choose the player
+### Choose the players
 
-The panel follows one `media_player`. Set it in any of these ways; all of them are the same setting and are kept on the panel:
+The panel follows up to four `media_player` entities, written into one setting separated by spaces, and shows the one that plays: when two
+play, the one that started last. Set it in any of these ways; all of them are the same setting and are kept on the panel:
 
-- In Home Assistant, on the panel's device page: the text **Media player**, such as `media_player.living_room`. (When the panel is added,
-  Home Assistant also asks for it on a page of its own.)
+- In Home Assistant, on the panel's device page: the text **Media player**, such as `media_player.living_room media_player.kitchen`. (When the
+  panel is added, Home Assistant also asks for it on a page of its own.)
 - On the panel's web page (its address in a browser), under Text.
 - With the local API: `curl -X POST "http://<panel>/api/player?entity=media_player.living_room"`.
-- In an automation, with the action `text.set_value` on `text.now_playing_media_player` (for example to follow whichever speaker started last).
+- In an automation, with the action `text.set_value` on `text.now_playing_media_player`.
 
-The panel subscribes to the player's state and attributes as soon as it is set, and to the new player whenever it changes, without restarting.
+The panel subscribes to each player's state and attributes as soon as it is set, and to new ones whenever they change, without restarting.
+
+A voice assistant's own speaker (such as `media_player.kitchen_voice_assistant_media_player`) reports only whether it plays, without a title
+or a cover. Follow the Music Assistant player for that speaker instead; the panel says so in **Now playing** when it meets such a player.
 
 ### The address of Home Assistant
 
@@ -112,14 +118,14 @@ panel turns this off; the keys then only send their events, for the [blueprint](
 | Entity | What it does |
 |---|---|
 | Panel (light) | On, off and brightness. |
-| Media player, Home Assistant address (text) | What the panel follows, and how it reaches Home Assistant (empty: guessed from where it connects from). |
+| Media player, Home Assistant address (text) | What the panel follows (up to four players), and how it reaches Home Assistant (empty: guessed from where it connects from). |
 | Show picture from address, Idle picture from address (text) | Shows the picture at an address now, or keeps it for when nothing plays. |
-| When nothing plays, When paused, Clock face, Clock over the cover, Clock color, Cover fit (select) | What the LEDs show, and how. |
+| When nothing plays, When paused, Clock face, Clock face over the cover, Clock backdrop, Clock color, Cover fit (select) | What the LEDs show, and how; the backdrop (a plate, an outline, a shadow) keeps the clock readable over a cover. |
 | Night mode, At night, Night begins, Night ends, Night brightness, Night below room light | Night by the clock and/or the room's light. |
 | Auto brightness, Least brightness | Darker in a dark room. |
 | Title and artist, Progress bar, Clock over the cover, 24-hour clock, Crossfade, Color saturation (switch, number) | Details. |
-| Source (select), Spotify client ID, Spotify redirect URI (text), Check Spotify certificates (switch), Forget Spotify (button), Spotify (sensor) | Spotify without Home Assistant ([docs/SPOTIFY.md](docs/SPOTIFY.md)). Signing in is on the panel's page `/spotify`. |
-| Keys control the player, Local API (switch) | Local API also carries the page `/spotify`. |
+| Source (select), Spotify client ID, Spotify sign-in (text), Check Spotify certificates (switch), Forget Spotify (button), Spotify (sensor) | Spotify without Home Assistant ([docs/SPOTIFY.md](docs/SPOTIFY.md)). Signing in is on the panel's page `/spotify`. |
+| Keys control the player, Local API (switch) | Whether the keys act on the player, and whether the panel answers the local API. |
 | Key (event) | Every key of the panel: `play_pause`, `next`, `previous`, `show`, `sleep`, `brighter`, `darker`, `volume_up`, `volume_down`. |
 | Now playing, Last picture, Room light, Memory free, Least memory free, Pictures per second, Wi-Fi signal (sensor) | What the panel is doing, including how much memory the last cover took. |
 | Show title, Forget idle picture, Restart, Factory reset (button) | |

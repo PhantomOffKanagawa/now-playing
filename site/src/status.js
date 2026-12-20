@@ -1,6 +1,6 @@
 // What the panel says about itself, as rows for the status block of the setup page: from `hello` and from a few of its things (NP1,
 // docs/USB.md). Pure, for the tests: the page renders the rows with t(row.key) and t(row.value.key, row.value.vars).
-// texts: status.name status.version status.address status.wifi status.own status.source status.player status.playing status.memory status.spotify status.on status.off status.none status.signedin status.signedout status.current status.newer status.page
+// texts: status.name status.version status.board status.address status.wifi status.own status.source status.player status.playing status.memory status.spotify status.on status.off status.none status.signedin status.signedout status.current status.newer
 
 /** The things of the panel (their IDs as ESPHome makes them from the names in firmware/panel.yaml) that the status shows. */
 export const STATUS_IDS = { source: 'source', player: 'media_player', playing: 'now_playing', memory: 'memory_free', spotify: 'spotify' };
@@ -20,12 +20,14 @@ export function statusRows(hello, things = {}, site = '') {
   const version = { key: 'status.version', value: text(hello.version) };
   if (newer(site, hello.version)) version.note = { key: 'status.newer', vars: { site, panel: hello.version } }; else if (site && site === hello.version) version.tag = { key: 'status.current' };
   rows.push(version);
+  if (hello.board) rows.push({ key: 'status.board', value: { text: String(hello.board) } });
   const onWifi = typeof hello.wifi === 'boolean' ? hello.wifi : !!hello.address;
   rows.push({ key: 'status.wifi', value: onWifi && hello.address ? { key: 'status.on', vars: { address: hello.address } } : onWifi ? { text: '✓' } : { key: 'status.off' } });
   if (hello.address) rows.push({ key: 'status.address', value: { text: hello.address }, link: `http://${hello.address}/` });
   if (hello.own_network) rows.push({ key: 'status.own', value: { text: hello.own_network } });
   if (STATUS_IDS.source in things) rows.push({ key: 'status.source', value: text(things[STATUS_IDS.source]) });
-  if (STATUS_IDS.player in things) rows.push({ key: 'status.player', value: text(things[STATUS_IDS.player]) });
+  // Up to four players in one setting, separated by spaces (README.md, "Choose the players").
+  if (STATUS_IDS.player in things) rows.push({ key: 'status.player', value: text(String(things[STATUS_IDS.player] ?? '').trim().split(/\s+/).filter(Boolean).join(', ')) });
   if (STATUS_IDS.playing in things) rows.push({ key: 'status.playing', value: text(things[STATUS_IDS.playing]) });
   if (STATUS_IDS.spotify in things) {
     const s = String(things[STATUS_IDS.spotify] ?? '');
