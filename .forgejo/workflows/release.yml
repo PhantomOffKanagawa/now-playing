@@ -28,6 +28,7 @@ jobs:
     env:
       API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
       TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+      UV_PYTHON_INSTALL_DIR: ${{ github.workspace }}/.tools/python
     steps:
       - name: Tools
         run: |
@@ -58,7 +59,8 @@ jobs:
           path: |
             .tools/esphome
             .tools/pimoroni-pico
-          key: tools-${{ hashFiles('scripts/esphome.mjs') }}
+            .tools/python
+          key: tools-python-${{ hashFiles('scripts/esphome.mjs') }}
       - name: The key that signs updates
         if: steps.read.outputs.wanted == 'true'
         env:
