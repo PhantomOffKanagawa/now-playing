@@ -1,0 +1,26 @@
+# Publishes the setup site to the cluster's git-pages, at https://phantomoffkanagawa.pages.spooo.ky/now-playing/
+# (reachable from the home network only). Spotify's redirect URI is that address followed by callback/.
+name: site
+
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'package.json', '.forgejo/workflows/site.yml']
+  workflow_dispatch: {}
+
+jobs:
+  publish:
+    runs-on: docker
+    container:
+      image: node:22-bookworm
+    steps:
+      - uses: https://code.forgejo.org/actions/checkout@v4
+      - name: Build
+        run: |
+          node site/build.mjs --address https://phantomoffkanagawa.pages.spooo.ky/now-playing/
+          node --test test/site.test.mjs
+      - uses: https://codeberg.org/git-pages/action@v2
+        with:
+          site: https://phantomoffkanagawa.pages.spooo.ky/now-playing
+          source: site/dist
+          token: ${{ forge.token }}

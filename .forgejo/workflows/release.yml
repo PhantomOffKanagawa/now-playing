@@ -67,7 +67,7 @@ jobs:
           if [ -n "$KEY" ]; then mkdir -p private && (umask 077 && printf '%s\n' "$KEY" > private/update-key.pem); echo "Signing with the key from UPDATE_KEY."; else echo "No secret UPDATE_KEY: this release is built unsigned, and its notes say so."; fi
       - name: Build
         if: steps.read.outputs.wanted == 'true'
-        run: node scripts/release.mjs
+        run: node scripts/release.mjs --site https://phantomoffkanagawa.pages.spooo.ky/now-playing/
       - name: Take the key away again
         if: always()
         run: rm -f private/update-key.pem

@@ -56,6 +56,8 @@ it shows a clock, a picture or an animation of your own, or nothing.
 
 ## The setup site
 
+It is published by `.forgejo/workflows/site.yml` to the cluster's git-pages at https://phantomoffkanagawa.pages.spooo.ky/now-playing/ (home network only), and release builds use its `callback/` as the default Spotify redirect URI.
+
 `site/` is a static site that walks an owner through all of the above in a browser: download and copy the firmware, Wi-Fi over USB
 (Improv), every setting over USB, the log, making a Spotify app, and Home Assistant. Its `callback/` page is the redirect URI for Spotify's
 sign-in: it sends the browser on to the panel in the home's network.
