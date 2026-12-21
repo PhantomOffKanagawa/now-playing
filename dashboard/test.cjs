@@ -16,6 +16,21 @@ states[c.entityId('brightness')]={state:'on',attributes:{brightness:76}};
 for(const [k,v] of Object.entries({track_title:'Sunlight',track_album:'Clouds',track_artist:'Test',track_duration:'200',track_progress:'60',playback_state:'playing'}))states['sensor.now_playing_example_'+k]={state:v};
 c.hass={config:{time_zone:'America/Chicago'},states,callService:async(d,s,a)=>window.actions.push([d,s,a])};
 });
+const picker=await p.evaluate(()=>{
+ const C=customElements.get('now-playing-clock');
+ const c=document.querySelector('now-playing-clock');
+ const states={...c.h.states,'camera.now_playing_panel':{attributes:{}}};
+ const one=C.getStubConfig({states});
+ const another=Object.fromEntries(Object.entries(states).filter(([id])=>id.startsWith('select.')).map(([id,s])=>[id.replace('example','other'),s]));
+ const many=C.getStubConfig({states:{...states,...another}});
+ const empty=C.getStubConfig({states:{}});
+ const sample=document.createElement('now-playing-clock');
+ sample.setConfig(empty); sample.hass=c.h;
+ sample.setConfig(one);
+ return [window.customCards.filter(e=>e.type==='now-playing-clock').length,one.entity,one.camera,
+   many.entity??null,empty.entity??null,sample.entityPrefix,C.getConfigForm().schema.map(f=>f.name)];
+});
+assert.deepEqual(picker,[1,'select.now_playing_example_clock_face','camera.now_playing_panel',null,null,'now_playing_example',['entity','camera']]);
 await p.waitForFunction(()=>document.querySelector('now-playing-clock').w);
 assert.equal(await p.locator('time').textContent(),'2:00 / 3:20');
 assert.equal(await p.locator('.tile').count(),18);

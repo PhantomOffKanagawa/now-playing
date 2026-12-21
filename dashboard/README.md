@@ -4,10 +4,19 @@ The Home Assistant card previews the 32×32 panel with the same C++ renderer as 
 
 **Daylight** reads the elevation and azimuth attributes of `sun.sun`. When these values are missing, the card and firmware approximate the sky from local time. The moon travels a decorative arc opposite the sun. **Lunar** and the night sky use the eight phases of `sensor.moon_phase` from Home Assistant's Moon integration. A missing phase gives a decorative crescent.
 
-## Install the card
+## Install through Home Assistant Marketplace
+
+Start with Now Playing firmware 0.4.0 or later and add the panel via ESPHome.
+
+1. [Add Clock Studio to Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=PhantomOffKanagawa&repository=now-playing&category=plugin) and confirm the custom repository. You can also add `https://github.com/PhantomOffKanagawa/now-playing` under **Custom repositories** with the **Dashboard** category.
+2. Download **Clock Studio for Now Playing**. If switching from a manual installation, remove only the old `/local/now-playing-clock.js` resource (including any version query) from **Settings → Dashboards → Resources**. Keep the Marketplace resource and your existing dashboard card.
+3. Refresh your browser. For a new card, edit your dashboard and choose **Add card → Clock Studio for Now Playing**.
+4. A single panel is detected automatically. For multiple panels, choose the desired panel’s **Clock face** entity. Optionally select a camera for live snapshots. Save the card.
+
+## Manual installation
 
 1. Install Now Playing 0.4.0 or later and add the panel to Home Assistant via ESPHome. [Download now-playing-clock.js](https://github.com/PhantomOffKanagawa/now-playing/releases/latest/download/now-playing-clock.js).
-2. Copy `now-playing-clock.js` to Home Assistant's `www` directory. Under **Settings → Dashboards → Resources**, register `/local/now-playing-clock.js?v=0.4.0` as a JavaScript module. Enable Advanced mode in your profile if Resources is hidden. Change the version query when replacing a previous build and refresh the browser.
+2. Copy `now-playing-clock.js` to Home Assistant's `www` directory. Under **Settings → Dashboards → Resources**, register `/local/now-playing-clock.js?v=0.4.1` as a JavaScript module. Enable Advanced mode in your profile if Resources is hidden. Change the version query when replacing a previous build and refresh the browser.
 3. Add a manual card. Replace the prefix below with the part between `select.` and `_clock_face` in the panel's entity ID.
 
 ```yaml

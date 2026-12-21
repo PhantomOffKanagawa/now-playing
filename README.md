@@ -65,6 +65,8 @@ Wi-Fi network with Home Assistant on it, or a Spotify account (Premium for the a
 
 ## Clock Studio
 
+[Add Clock Studio to Home Assistant Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=PhantomOffKanagawa&repository=now-playing&category=plugin). Download the card, refresh your browser, then edit your dashboard and choose **Add card → Clock Studio for Now Playing**. A single panel is detected automatically.
+
 [Try all 21 faces in your browser](https://phantomoffkanagawa.github.io/now-playing/#clocks) or [download Clock Studio for Home Assistant](https://github.com/PhantomOffKanagawa/now-playing/releases/latest/download/now-playing-clock.js).
 
 ![Prism, Sunset and Disco rendered by the firmware](docs/media/retro-clocks.png)

@@ -81,6 +81,26 @@ footer{padding:13px 16px 10px}.apply{flex:1;min-height:42px}.apply:not(:disabled
 @container(max-width:340px){header{flex-wrap:wrap}}
 `;
 class PanelClock extends HTMLElement {
+  static getStubConfig(hass){
+    const states=hass?.states||{};
+    const panels=Object.keys(states).filter(id=>/^select\.[a-z0-9_]+_clock_face$/.test(id)&&
+      states[id+'_over_the_cover']&&states[id.replace(/_clock_face$/,'_clock_layout')]);
+    const config={type:'custom:now-playing-clock',grid_options:{columns:12,rows:'auto'}};
+    if(panels.length===1){
+      config.entity=panels[0];
+      if(states['camera.now_playing_panel'])config.camera='camera.now_playing_panel';
+    }
+    return config;
+  }
+  static getConfigForm(){
+    return {
+      schema:[
+        {name:'entity',selector:{entity:{domain:'select'}}},
+        {name:'camera',selector:{entity:{domain:'camera'}}},
+      ],
+      computeLabel:field=>field.name==='entity'?'Panel · choose its Clock face entity':'Panel camera (optional)',
+    };
+  }
   constructor(){
     super(); this.root=this.attachShadow({mode:'open'}); this.draft={}; this.tab='idle';
     this.root.addEventListener('click',e=>this.onClick(e.target.closest('button')?.dataset));
@@ -94,10 +114,18 @@ class PanelClock extends HTMLElement {
     wasm.then(w=>{this.w=w;this.draw()}).catch(()=>this.message('This browser could not load the clock renderer.'));
   }
   setConfig(config){
-    if(!/^[a-z0-9_]+$/.test(config.prefix)) throw Error('Set prefix to the panel entity prefix.');
-    if(this.entityPrefix===config.prefix&&this.camera===(config.camera||'camera.now_playing_panel'))return;
-    this.camera=config.camera||'camera.now_playing_panel';
-    this.entityPrefix=config.prefix; this.signature=null; this.draft={};
+    // Older manual cards use prefix. New cards get a native entity picker.
+    const prefix=config.entity ? /^select\.([a-z0-9_]+)_clock_face$/.exec(config.entity)?.[1] : config.prefix;
+    const camera=config.camera??(config.prefix?'camera.now_playing_panel':null);
+    if(!prefix||!/^[a-z0-9_]+$/.test(prefix)){
+      this.entityPrefix=null; this.signature=null; this.draft={};
+      this.root.innerHTML='<ha-card style="padding:18px">Clock Studio · Choose the panel’s Clock face entity in the card editor.</ha-card>';
+      return;
+    }
+    if(this.entityPrefix===prefix&&this.camera===camera)return;
+    this.camera=camera; this.nextFrame=0;
+    this.entityPrefix=prefix; this.signature=null; this.draft={};
+    this.root.replaceChildren();
     if(this.h) this.hass=this.h;
   }
   getCardSize(){return 13}
@@ -234,6 +262,7 @@ class PanelClock extends HTMLElement {
   media(){
     const panel=this.root.querySelector('.playing');
     if(!panel||!this.h)return;
+    panel.querySelector('.camera').hidden=!this.camera||!this.h.states[this.camera];
     const value=k=>{
       const v=this.h.states['sensor.'+this.entityPrefix+'_'+k]?.state;
       return !v||v==='unknown'||v==='unavailable'?'':v;
@@ -255,7 +284,7 @@ class PanelClock extends HTMLElement {
   }
   snapshot(){
     const img=this.root.querySelector('.snapshot');
-    if(!this.isConnected||!img||document.hidden||!this.h||!img.complete||Date.now()<this.nextFrame)return;
+    if(!this.camera||!this.isConnected||!img||document.hidden||!this.h||!img.complete||Date.now()<this.nextFrame)return;
     const rect=img.getBoundingClientRect();
     if(rect.bottom<0||rect.top>innerHeight)return;
     const path=this.h.states[this.camera]?.attributes.entity_picture;
@@ -272,7 +301,7 @@ class PanelClock extends HTMLElement {
     const select=(k,label,options)=>`<label class="row">${label}<select data-key="${k}">${options.map(x=>`<option value="${x}">${title(x)}</option>`).join('')}</select></label>`;
     const toggle=(k,label)=>`<label class="row">${label}<input type="checkbox" data-key="${k}"></label>`;
     this.root.innerHTML=`<style>${style}</style><ha-card>
-      <header><div class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20m0 2a8 8 0 1 1 0 16 8 8 0 1 1 0-16" fill-rule="evenodd"/><path d="M11 6h2v5.5l4 2.5-1 1.7-5-3.2z"/></svg><h2>Clock studio</h2></div>
+      <header><div class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20m0 2a8 8 0 1 1 0 16 8 8 0 1 1 0-16" fill-rule="evenodd"/><path d="M11 6h2v5.5l4 2.5-1 1.7-5-3.2z"/></svg><h2>Clock Studio</h2></div>
       <div class="tabs">${button('tab','idle')}${button('tab','cover')}</div></header>
       <div class="playing">
         <button class="camera" data-camera="yes" aria-label="Open panel camera"><img class="snapshot" alt="Panel snapshot"></button>
@@ -335,7 +364,15 @@ class PanelClock extends HTMLElement {
     });
   }
 }
-if(!customElements.get('now-playing-clock'))customElements.define('now-playing-clock',PanelClock);
+if(!customElements.get('now-playing-clock')){
+  customElements.define('now-playing-clock',PanelClock);
+  window.customCards=window.customCards||[];
+  window.customCards.push({
+    type:'now-playing-clock',name:'Clock Studio for Now Playing',
+    description:'Preview clocks, adjust the LED panel and follow the current track.',
+    documentationURL:'https://github.com/PhantomOffKanagawa/now-playing/tree/main/dashboard',
+  });
+}
 
 // The public clock sampler uses the same renderer and ordering as the card.
 export { faces, layouts, wasm };

@@ -218,6 +218,10 @@ The preview runs the firmware’s drawing code using your local time. Daylight a
 
 **Clock Studio** is an optional Home Assistant card. Choose separate faces and layouts for idle time and album covers. Preview changes before applying them, adjust brightness and saturation, and see the current track alongside a snapshot of the LEDs.
 
+### studio.marketplace
+
+Add to Home Assistant Marketplace
+
 ### studio.download
 
 Download Clock Studio

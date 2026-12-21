@@ -49,6 +49,12 @@ export function releaseNotes(now, signedWith) {
   const n = releaseNames();
   return [
     `${TITLE} ${now} for the Pimoroni Cosmic Unicorn.`, '',
+    ...(now === '0.4.1' ? [
+      '## Clock Studio', '',
+      '- [Add Clock Studio to Home Assistant Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=PhantomOffKanagawa&repository=now-playing&category=plugin) for installation and updates.',
+      '- Find the card in the dashboard picker. A single panel is detected automatically. Choose a panel and optional camera in the visual editor.',
+      '- Firmware 0.4.0 already supports this card. Existing manual configurations still work.', '',
+    ] : []),
     ...(now === '0.4.0' ? [
       '## What’s new', '',
       '- Choose from 21 clock faces, each with five layouts. Set idle and cover clocks independently.',
