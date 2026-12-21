@@ -13,18 +13,25 @@ namespace esphome {
 namespace artpanel {
 static const char *const TAG = "panel";
 
-/** Memory a decode takes: the shrink and JPEGDEC (about 37 KB; PNGdec about 68 KB, and a PNG that does not fit fails with a reason), and
- *  room for ESPHome around it. An encrypted connection takes about 30 KB more. Measured on a computer with the same code (test/decode.test.mjs). */
-static constexpr int DECODE_NEEDS = 38 * 1024, MARGIN = 8 * 1024, TLS_NEEDS = 30 * 1024;
+/** Memory a decode asks for from the heap: JPEGDEC (about 18 KB; the shrink's 19 KB are static, decode.cpp; PNGdec about 49 KB, and a
+ *  PNG that does not fit fails with a reason), and room for ESPHome around it. An encrypted connection takes about 37 KB (29 KB to
+ *  Spotify's picture servers, whose records are small). Measured on the panel (the log says what every picture took). The connection and
+ *  the decoder would not fit side by side with the window in the 65 KB free on a running panel, so the window is taken first, while the
+ *  heap is whole, and an encrypted connection is closed before the decoder starts when the picture is all in the window (BODY below). */
+static constexpr int DECODE_NEEDS = 20 * 1024, MARGIN = 8 * 1024, TLS_NEEDS = 37 * 1024;
 
 void Fetch::start(const std::string &address, ArtPanel::Target target, uint32_t seconds) {
   if (state_ == BODY && waiting_) { nextAddress_ = address; nextTarget_ = target; nextSeconds_ = seconds; next_ = true; return; }  // never from inside a decode
   close(); address_ = address; target_ = target; seconds_ = seconds; redirects_ = 0; state_ = CONNECT;
 }
 
-void Fetch::close() {
+void Fetch::drop() {
   if (client_) { client_->stop(); delete client_; client_ = nullptr; }
   delete roots_; roots_ = nullptr;
+}
+
+void Fetch::close() {
+  drop();
   delete window_; window_ = nullptr; free(memory_); memory_ = nullptr; state_ = IDLE; waiting_ = false;
 }
 
@@ -69,14 +76,19 @@ void Fetch::step() {
       if (panel_->spotify_busy()) return;  // one encrypted connection at a time: the cover waits for Spotify's answer
       Url url; if (!url.parse(address_.c_str())) return fail("not an address that begins with http:// or https://");
       began_ = millis(); bytes_ = 0; before_ = least_ = rp2040.getFreeHeap();
-      const int needs = Fetch::WINDOW + DECODE_NEEDS + MARGIN + (url.secure ? TLS_NEEDS : 0);
+      // A plain connection is small, and the decoder runs beside it; an encrypted one is let go before the decoder starts, when it can be.
+      secure_ = url.secure; const int needs = Fetch::WINDOW + MARGIN + (url.secure ? TLS_NEEDS : DECODE_NEEDS);
       if (before_ < needs) { char why[96]; snprintf(why, sizeof why, "only %d KB of memory free, and this needs %d KB", before_ / 1024, needs / 1024); return fail(why); }
+      // The window first, before the connection takes the heap apart: once it had, not even 12 KB in one piece were to be had.
+      memory_ = (uint8_t *) malloc(WINDOW); if (!memory_) return fail("no memory for the window");
       if (url.secure) {
         // Spotify's covers are checked against the roots in roots.h; any other address cannot be, and is fetched without a check.
-        auto *tls = new BearSSL::WiFiClientSecure; tls->setBufferSizes(16384, 512); client_ = tls;
         const std::string host = url.host; const auto ends = [&](const char *s) { const size_t n = strlen(s); return host.size() >= n && !host.compare(host.size() - n, n, s); };
+        const bool spotify = ends(".scdn.co") || ends(".spotifycdn.com");
+        // Spotify's picture servers send records of 5 KB at most (seen with openssl s_client -msg), so 8 KB take them; others may send 16 KB.
+        auto *tls = new BearSSL::WiFiClientSecure; tls->setBufferSizes(spotify ? 8192 : 16384, 512); client_ = tls;
         const long now = panel_->epoch();
-        if ((ends(".scdn.co") || ends(".spotifycdn.com")) && panel_->kept("check-certificates") > 0 && now > 1767225600) { roots_ = new BearSSL::X509List(SPOTIFY_ROOTS); tls->setTrustAnchors(roots_); tls->setX509Time(now); }
+        if (spotify && panel_->kept("check-certificates") > 0 && now > 1767225600) { roots_ = new BearSSL::X509List(SPOTIFY_ROOTS); tls->setTrustAnchors(roots_); tls->setX509Time(now); }
         else tls->setInsecure();
       } else client_ = new WiFiClient;
       client_->setTimeout(4000);
@@ -101,7 +113,6 @@ void Fetch::step() {
       }
       if (head_.status != 200) { char why[60]; snprintf(why, sizeof why, "the server answered %d", head_.status); return fail(why); }
       left_ = head_.chunked ? -1 : head_.length;
-      memory_ = (uint8_t *) malloc(WINDOW); if (!memory_) return fail("no memory for the window");
       window_ = new Window(memory_, WINDOW, this, head_.chunked ? -1 : head_.length); waiting_ = false; state_ = BODY;
       return;
     }
@@ -109,6 +120,10 @@ void Fetch::step() {
       // Whatever has arrived goes into the window, up to 8 KB a step; once the picture is all there or the window is full, it is decoded.
       for (int n = 0, got; n < 8192 && (got = window_->prefill(2048)) > 0;) n += got;
       if (!window_->ended() && !window_->full() && !ended() && client_->connected()) { if (millis() - began_ > 20000) return fail("the picture did not arrive in time"); return; }
+      if (window_->ended()) drop();  // all of it is in the window: the connection's memory goes to the decoder
+      if (secure_ && client_) {  // the picture did not fit: it is decoded as it arrives, beside the connection, when there is room for both
+        const int heap = rp2040.getFreeHeap(); if (heap < DECODE_NEEDS + MARGIN) { char why[110]; snprintf(why, sizeof why, "only %d KB of memory free beside the encrypted connection, and decoding needs %d KB", heap / 1024, (DECODE_NEEDS + MARGIN) / 1024); return fail(why); }
+      }
       waiting_ = true; const uint32_t decodeAt = millis();
       const Decoded d = panel_->take_picture(*window_, target_, address_.c_str());
       if (d.ok) ESP_LOGD(TAG, "Decoded in %u ms, of which waiting for the network: the window took %ld more bytes", (unsigned) (millis() - decodeAt), window_->waited());

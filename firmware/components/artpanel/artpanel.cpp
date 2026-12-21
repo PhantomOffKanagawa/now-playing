@@ -186,6 +186,8 @@ void ArtPanel::spotify_sign_in(const std::string &pasted) {
   if (!spotifyClientLooksRight(client)) { spotify_->said_outside("The sign-in came without a client ID, and none is set: paste it as the setup site gives it, \"<client ID>:<token>\""); return; }
   if (v.size() < 20 || v.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~+/=") != std::string::npos) { spotify_->said_outside("That is not a sign-in from the setup site"); return; }
   keep("spotify-client", client); keep("spotify-token", v); spotifyAsked_ = true; coverKey_.clear(); decideAt_ = 0;
+  // Signing in means Spotify is wanted: a Source of Home Assistant alone would never ask it (the sign-in would wait forever).
+  if (kept_text("source") != "Spotify" && kept_text("source") != "both") keep("source", std::string("both"));
   spotify_->signed_in_anew();
 }
 void ArtPanel::spotify_forget() { if (spotify_) spotify_->forget(); coverKey_.clear(); decideAt_ = 0; }

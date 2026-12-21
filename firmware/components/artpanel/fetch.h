@@ -31,11 +31,11 @@ class Fetch : public Feed {
 
  private:
   enum State : uint8_t { IDLE, CONNECT, HEAD, BODY } state_ = IDLE;
-  void fail(const char *why); void finish(); void close();
+  void fail(const char *why); void finish(); void close(); void drop();
   bool ended() const;
   ArtPanel *panel_; WiFiClient *client_ = nullptr; BearSSL::X509List *roots_ = nullptr; Window *window_ = nullptr; uint8_t *memory_ = nullptr; Head head_; Dechunk dechunk_;
   std::string address_, line_; ArtPanel::Target target_ = ArtPanel::COVER; uint32_t began_ = 0, seconds_ = 0; long left_ = -1, bytes_ = 0;
-  int redirects_ = 0, before_ = 0, least_ = 0; bool waiting_ = false, over_ = false;
+  int redirects_ = 0, before_ = 0, least_ = 0; bool waiting_ = false, over_ = false, secure_ = false;
   uint8_t pushed_[BYTES]{};
   /** The next address, when the current one is still being fetched. */
   std::string nextAddress_; ArtPanel::Target nextTarget_ = ArtPanel::COVER; uint32_t nextSeconds_ = 0; bool next_ = false;

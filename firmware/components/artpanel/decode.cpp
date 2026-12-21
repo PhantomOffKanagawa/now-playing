@@ -7,6 +7,15 @@
 #include "JPEGDEC.h"
 #include "PNGdec.h"
 
+// Memory for the decoders comes from malloc, not from `new (std::nothrow)`: this toolchain is built without exceptions, and there
+// libstdc++'s nothrow new calls the throwing one, which aborts the program when the memory is short. malloc says no and the
+// picture fails with a reason instead.
+#include <cstdlib>
+#include <new>
+template <class T> static T *fresh() { void *m = malloc(sizeof(T)); return m ? new (m) T : nullptr; }
+template <class T> static void gone(T *p) { if (p) { p->~T(); free(p); } }
+static uint8_t *bytes(size_t n) { return (uint8_t *) malloc(n); }
+
 namespace esphome {
 namespace artpanel {
 
@@ -42,7 +51,7 @@ int jpegDraw(JPEGDRAW *d) {
 }
 
 bool decodeJpeg(Window &window, Work &w) {
-  JPEGDEC *jpeg = new (std::nothrow) JPEGDEC; if (!jpeg) { snprintf(w.out->why, sizeof w.out->why, "no memory for the JPEG decoder (%u bytes)", (unsigned) sizeof(JPEGDEC)); return false; }
+  JPEGDEC *jpeg = fresh<JPEGDEC>(); if (!jpeg) { snprintf(w.out->why, sizeof w.out->why, "no memory for the JPEG decoder (%u bytes)", (unsigned) sizeof(JPEGDEC)); return false; }
   w.out->memory += sizeof(JPEGDEC);
   bool ok = false;
   if (!jpeg->open(&window, (int) window.size(), jpegClose, jpegRead, jpegSeek, jpegDraw)) snprintf(w.out->why, sizeof w.out->why, "not a JPEG it can read (error %d)", jpeg->getLastError());
@@ -61,7 +70,7 @@ bool decodeJpeg(Window &window, Work &w) {
     }
     jpeg->close();
   }
-  delete jpeg; return ok;
+  gone(jpeg); return ok;
 }
 
 // ---- PNG -----------------------------------------------------------------------------------------------------------------------
@@ -97,13 +106,13 @@ void pngDraw(PNGDRAW *d) {
 }
 
 bool decodePng(Window &window, Work &w) {
-  PNG *png = new (std::nothrow) PNG; if (!png) { snprintf(w.out->why, sizeof w.out->why, "no memory for the PNG decoder (%u bytes)", (unsigned) sizeof(PNG)); return false; }
+  PNG *png = fresh<PNG>(); if (!png) { snprintf(w.out->why, sizeof w.out->why, "no memory for the PNG decoder (%u bytes)", (unsigned) sizeof(PNG)); return false; }
   w.out->memory += sizeof(PNG); bool ok = false; pngWindow = &window;
   if (png->open("", pngOpen, pngClose, pngRead, pngSeek, pngDraw) != PNG_SUCCESS) snprintf(w.out->why, sizeof w.out->why, "not a PNG it can read (error %d)", png->getLastError());
   else {
     w.out->width = png->getWidth(); w.out->height = png->getHeight();
     if (png->isInterlaced()) snprintf(w.out->why, sizeof w.out->why, "an interlaced PNG is not supported");
-    else if (!w.shrink.begin(w.out->width, w.out->height, w.look->fit) || !(w.row = new (std::nothrow) uint8_t[w.out->width * 4])) snprintf(w.out->why, sizeof w.out->why, "too large: %dx%d", w.out->width, w.out->height);
+    else if (!w.shrink.begin(w.out->width, w.out->height, w.look->fit) || !(w.row = bytes((size_t) w.out->width * 4))) snprintf(w.out->why, sizeof w.out->why, "too large: %dx%d", w.out->width, w.out->height);
     else {
       w.out->memory += w.out->width * 4;
       if (png->decode(&w, 0) != PNG_SUCCESS) snprintf(w.out->why, sizeof w.out->why, window.failed() ? "the picture stopped arriving" : "it does not decode (error %d)", png->getLastError());
@@ -111,7 +120,7 @@ bool decodePng(Window &window, Work &w) {
     }
     png->close();
   }
-  delete[] w.row; w.row = nullptr; delete png; return ok;
+  free(w.row); w.row = nullptr; gone(png); return ok;
 }
 
 // ---- GIF -----------------------------------------------------------------------------------------------------------------------
@@ -143,7 +152,7 @@ bool decodeGif(Window &window, Work &w) {
   uint8_t global[768]; int globalCount = 0;
   if (flags & 0x80) { globalCount = 2 << (flags & 7); for (int i = 0; i < globalCount * 3; i++) global[i] = (uint8_t) in.get(); }
   // The table of codes, one row of the frame, and the canvas the frames are laid on (and the one before, for frames that ask to be undone).
-  Lzw *lzw = new (std::nothrow) Lzw; uint8_t *indices = new (std::nothrow) uint8_t[sw], *rgba = new (std::nothrow) uint8_t[sw * 4], *canvas = new (std::nothrow) uint8_t[2 * BYTES];
+  Lzw *lzw = fresh<Lzw>(); uint8_t *indices = bytes(sw), *rgba = bytes((size_t) sw * 4), *canvas = bytes(2 * BYTES);
   bool ok = lzw && indices && rgba && canvas; if (!ok) snprintf(w.out->why, sizeof w.out->why, "no memory for the GIF decoder");
   w.out->memory += sizeof(Lzw) + sw * 5 + 2 * BYTES;
   uint8_t *const under = canvas, *const previous = canvas + BYTES;
@@ -212,16 +221,19 @@ bool decodeGif(Window &window, Work &w) {
     else memcpy(under, w.frame, BYTES);
     transparent = -1; dispose = 0; delay = 0;
   }
-  delete lzw; delete[] indices; delete[] rgba; delete[] canvas;
+  gone(lzw); free(indices); free(rgba); free(canvas);
   return ok && frames > 0;
 }
 
 }  // namespace
 
+// The shrink's memory (about 19 KB) is kept for good, not asked for with each picture: after an encrypted download the heap is in pieces,
+// and a block of that size was not to be had although enough was free in all. What the decoders ask for beyond it is in smaller pieces.
+alignas(Work) static uint8_t workMemory[sizeof(Work)];
+
 Decoded decodePicture(Window &window, const Look &look, FrameSink sink, void *user) {
   Decoded out; uint8_t head[8] = {0}; const int n = window.read(0, head, sizeof head); out.kind = sniff(head, n);
-  Work *w = new (std::nothrow) Work; if (!w) { snprintf(out.why, sizeof out.why, "no memory to shrink a picture (%u bytes)", (unsigned) sizeof(Work)); return out; }
-  out.memory = sizeof(Work); w->look = &look; w->out = &out; w->sink = sink; w->user = user;
+  Work *w = new (workMemory) Work; w->look = &look; w->out = &out; w->sink = sink; w->user = user;
   bool ok = false;
   switch (out.kind) {
     case Kind::JPEG: ok = decodeJpeg(window, *w); break;
@@ -230,7 +242,7 @@ Decoded decodePicture(Window &window, const Look &look, FrameSink sink, void *us
     default: snprintf(out.why, sizeof out.why, n <= 0 ? "nothing arrived" : "not a JPEG, PNG or GIF");
   }
   if (ok && out.kind != Kind::GIF) { w->shrink.finish(w->frame, look.tune, look.background); out.frames = 1; sink(user, w->frame, 0, 0); }
-  out.ok = ok; delete w; return out;
+  out.ok = ok; w->~Work(); return out;
 }
 
 }  // namespace artpanel

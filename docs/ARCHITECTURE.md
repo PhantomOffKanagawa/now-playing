@@ -101,10 +101,16 @@ Measured by the build (`build/size.json`, `arm-none-eabi-size`) and on this comp
 | An update (compressed), of 704 KB | 620,533 |
 
 So about 100 KB are left for the heap before ESPHome connects; Wi-Fi, the API connection to Home Assistant and the web server take part of
-that at run time. A cover over plain HTTP needs about 50 KB at once (window and JPEG decoder) and gives it back after. The firmware checks
-before each download (`fetch.cpp`: 58 KB for plain HTTP, 88 KB for HTTPS) and says "only N KB of memory free" instead of trying; a PNG
-that does not fit fails with "no memory for the PNG decoder". **The free memory on a running panel has not been measured yet**: the panel logs it at
-the start, once a minute and with every picture, and reports it as the sensors "Memory free" and "Least memory free". Look at those first if
+that at run time; a running panel has about 65 KB free. The shrink's 19 KB (`decode.cpp`, `Work`) are static: asked for with each picture,
+the block was not to be had once an encrypted download had left the heap in pieces. A cover over plain HTTP needs about 30 KB from the
+heap at once (window and JPEGDEC) and gives it back after. An encrypted connection takes about 37 KB itself, which does not fit beside
+the decoder: so the window is taken before the connection, while the heap is still whole, and an HTTPS connection is closed before the
+decoder starts when the picture is all in the window (Spotify's 64-pixel covers are 3 to 6 KB; to Spotify's picture servers the connection
+reads with an 8 KB buffer, their records being small, and takes 29 KB). The firmware checks before each download (`fetch.cpp`: 40 KB for
+plain HTTP, 57 KB for HTTPS, and the decoder's 28 KB again when an HTTPS picture did not fit the window) and says "only N KB of memory free" instead of trying; a PNG that does not fit
+fails with "no memory for the PNG decoder". The decoders take their memory with malloc, never `new (std::nothrow)`: built without
+exceptions, this toolchain's nothrow new aborts when memory is short, and the panel rebooted on every picture that did not fit.
+The panel logs its free memory at the start, once a minute and with every picture, and reports it as the sensors "Memory free" and "Least memory free". Look at those first if
 covers fail.
 
 ## Flash
