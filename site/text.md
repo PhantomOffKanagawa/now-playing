@@ -665,6 +665,10 @@ Add it to Home Assistant
 
 Home Assistant finds the panel by itself: Settings, Devices & services, **Discovered**, ESPHome "Now Playing". Add it. If it is not offered, add the ESPHome integration by hand and enter the panel's address, which step 4 shows once the panel is on Wi-Fi.
 
+### ha.add
+
+Add panel to Home Assistant
+
 ### ha.player
 
 When it is added, Home Assistant asks for the **Media player**: the entity IDs of up to four players, separated by spaces, such as `media_player.living_room media_player.kitchen`. The panel shows the one that plays; when two play, the one that started last. The setting is on the panel's device page too, for later.
