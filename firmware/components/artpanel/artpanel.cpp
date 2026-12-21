@@ -72,7 +72,9 @@ void ArtPanel::loop() {
   }
   const int heap = free_memory(); if (heap < least_) least_ = heap;
   if (fetch_) fetch_->step();
-  if (spotify_ && !fetch_->busy()) spotify_->step(kept_text("source") == "Spotify" || kept_text("source") == "both");
+  if (lookAt_ && (int32_t) (millis() - lookAt_) >= 0) { lookAt_ = 0; look_for_newer(); }
+  if (updating() && spotify_) spotify_->release();  // an update downloads: Spotify's connection makes room for it, and polls wait
+  else if (spotify_ && !fetch_->busy()) spotify_->step(kept_text("source") == "Spotify" || kept_text("source") == "both");
   // The title passes when it changes while something plays, whichever source it comes from.
   { const Media &m = now(); const std::string t = m.playing() && !m.value[TITLE].empty() ? now_playing() : std::string();
     if (t != shownTitle_) { if (!t.empty() && kept("words") > 0) { wordsWanted_ = t; wordsAt_ = (millis() + 700) | 1; } shownTitle_ = t; }
@@ -309,11 +311,14 @@ std::string ArtPanel::state_json() const {
 void ArtPanel::update_address(const std::string &address) {
 #ifdef USE_UPDATE
   if (newer_) newer_->set_source_url(address.empty() ? "http://update.invalid/none.json" : address.c_str());
+  if (!address.empty() && network::is_connected()) lookAt_ = (millis() + 2000) | 1;  // a new address is looked at right away, not in six hours
 #endif
 }
 void ArtPanel::look_for_newer() {
 #ifdef USE_UPDATE
-  if (newer_ && !kept_text("updates").empty() && network::is_connected() && !fetch_->busy()) newer_->update();
+  if (!newer_ || kept_text("updates").empty() || !network::is_connected() || fetch_->busy() || spotify_busy()) return;
+  spotify_release();  // the connection kept open to Spotify goes first: the look needs its memory (an encrypted connection of its own)
+  newer_->update();
 #endif
 }
 

@@ -45,7 +45,7 @@ it shows a clock, a picture or an animation of your own, or nothing.
 
    The first build fetches ESPHome 2026.12.1 with its compilers (about 1.4 GB) into `.tools/`. To reuse a copy that is already on this
    computer, point `ESPHOME_TOOLS` at a folder with `venv/` and `pio/` in it: `ESPHOME_TOOLS=/path/to/esphome npm run esphome`. Or download the
-   files of a release from Forgejo (see [docs/UPDATES.md](docs/UPDATES.md)).
+   files of a release (see [docs/UPDATES.md](docs/UPDATES.md)).
 
 2. **Install over USB.** Hold the BOOTSEL key on the back of the panel's Pico W while you plug in the cable. A drive called `RPI-RP2` appears;
    copy `now-playing-cosmic-unicorn.uf2` onto it. The panel restarts with Now Playing.
@@ -59,7 +59,7 @@ it shows a clock, a picture or an animation of your own, or nothing.
 
 ## The setup site
 
-It is published by `.forgejo/workflows/site.yml` to the cluster's git-pages at https://phantomoffkanagawa.pages.spooo.ky/now-playing/ (home network only). Its `callback/` page is the redirect URI of a Spotify app that signs in through it.fault Spotify redirect URI.
+It is published by `.github/workflows/site.yml` on GitHub Pages at https://phantomoffkanagawa.github.io/now-playing/, and by `.forgejo/workflows/site.yml` to the cluster's git-pages at https://phantomoffkanagawa.pages.spooo.ky/now-playing/ (home network only). Its `callback/` page is the redirect URI of a Spotify app that signs in through it.fault Spotify redirect URI.
 
 `site/` is a static site that walks an owner through all of the above in a browser, in numbered steps with drawings like the install page
 of the sister project Tidepool: download and copy the firmware, connect over USB and see what the panel says about itself (its version and
@@ -165,9 +165,9 @@ Options are listed at the top of [scripts/preview.mjs](scripts/preview.mjs).
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it works, memory, and what is measured.
 - [docs/SPOTIFY.md](docs/SPOTIFY.md): Spotify without Home Assistant: what to do on Spotify's side, how signing in works, certificates and memory.
-- [docs/UPDATES.md](docs/UPDATES.md): releases on Forgejo, updates, signing.
+- [docs/UPDATES.md](docs/UPDATES.md): releases on GitHub and Forgejo, updates, signing.
 - [docs/USB.md](docs/USB.md): settings over the cable.
 - [NOTICE.md](NOTICE.md): code by others that the firmware is built with.
 
-MIT license, see [LICENSE](LICENSE). One file is not ours: `firmware/components/artpanel/stack_thunk.cpp` is arduino-pico's `StackThunk.cpp`
+[TODO.md](TODO.md) lists what is worth doing next. MIT license, see [LICENSE](LICENSE). One file is not ours: `firmware/components/artpanel/stack_thunk.cpp` is arduino-pico's `StackThunk.cpp`
 (LGPL 2.1, Earle F. Philhower, III) with a larger, static stack; its header says why.

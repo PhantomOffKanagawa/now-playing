@@ -4,7 +4,7 @@ substitutions:
   name: now-playing
   friendly_name: Now Playing
   version: 0.0.0 # npm run esphome gives the one of package.json
-  updates: "" # where newer versions are announced until somebody writes another address into Update address; empty: nowhere (npm run esphome -- --updates <address>). The release repository is private for now: see docs/UPDATES.md
+  updates: "" # where newer versions are announced until somebody writes another address into Update address; empty: nowhere (npm run esphome -- --updates <address>). The GitHub workflow gives every build GitHub's address; the Forgejo repository is private: see docs/UPDATES.md
   hotspot: Now Playing # the network the panel opens while it has no Wi-Fi; the LEDs then say this name
   hotspot_password: "" # empty: every panel makes its own password and shows it on its LEDs. Otherwise 8 to 63 letters, the same for every panel with this program (npm run esphome -- --hotspot-password <words>)
   player: "" # the media player to follow at first, such as media_player.living_room (npm run esphome -- --player <entity>); usually chosen later in Home Assistant

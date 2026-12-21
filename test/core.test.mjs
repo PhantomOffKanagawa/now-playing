@@ -75,9 +75,15 @@ it('a new panel follows nobody, looks for updates nowhere, and never writes a pa
   assert.match(yaml, /logs: \{ wifi: INFO, captive_portal: WARN, improv_serial: INFO \}/); assert.match(yaml, /homeassistant_states: true/);
   assert.match(yaml, /source: http:\/\/update\.invalid\/none\.json, update_interval: never/);
 });
-it('releases come from the Forgejo workflow alone, with the four files of the build, and through the API', () => {
+it('releases come from the workflows alone, with the four files of the build: through the API on Forgejo, with gh on GitHub', () => {
   const flow = readFileSync(join(root, '.forgejo/workflows/release.yml'), 'utf8');
-  assert.throws(() => readdirSync(join(root, '.github')), 'no workflows for another forge');
+  const hub = readFileSync(join(root, '.github/workflows/release.yml'), 'utf8');
+  assert.match(hub, /gh release create "v\$VERSION"/); assert.match(hub, /releases\/latest\/download\/now-playing-cosmic-unicorn\.json/, 'panels from GitHub look at GitHub');
+  for (const f of ['uf2', 'bin.gz', 'bin.gz.md5', 'json']) assert.ok(hub.includes(`now-playing-cosmic-unicorn.${f}"`), f);
+  for (const use of hub.match(/uses: .*/g)) assert.match(use, /@[0-9a-f]{40} # v\d/, 'pinned to a commit: ' + use);
+  assert.match(hub, /No secret UPDATE_KEY: this release is built unsigned/);
+  const pages = readFileSync(join(root, '.github/workflows/site.yml'), 'utf8');
+  assert.match(pages, /--public --address "https:\/\/\$owner\.github\.io\/\$name\/"/); assert.match(pages, /deploy-pages@[0-9a-f]{40}/);
   assert.match(flow, /runs-on: docker/); assert.match(flow, /image: node:22-bookworm/); assert.match(flow, /uses: https:\/\/code\.forgejo\.org\/actions\/checkout@v4/);
   assert.match(flow, /\$API\/releases\/\$id\/assets\?name=\$f/); assert.doesNotMatch(flow, /\bgh /);
   for (const f of ['uf2', 'bin.gz', 'bin.gz.md5', 'json']) assert.ok(flow.includes(`now-playing-cosmic-unicorn.${f} `) || flow.includes(`now-playing-cosmic-unicorn.${f};`), f);

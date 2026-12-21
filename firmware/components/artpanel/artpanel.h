@@ -102,7 +102,7 @@ class ArtPanel : public Component, public Panel {
   void decide_scene(); void follow_cover(); void play_idle(); void handle_keys(); void pass_words();
   bool hand_cover(const uint8_t *rgb);
 
-  Media media_[MAX_PLAYERS]; uint32_t startedAt_[MAX_PLAYERS] = {}, activeAt_[MAX_PLAYERS] = {}, silentSince_ = 0; bool coverStale_ = false; uint32_t coverRetryAt_ = 0; std::string coverKey_, coverFailed_, lastPicture_ = "none yet", wordsWanted_; uint32_t wordsAt_ = 0, decideAt_ = 0, pushedUntil_ = 0, volumeAt_ = 0;
+  Media media_[MAX_PLAYERS]; uint32_t startedAt_[MAX_PLAYERS] = {}, activeAt_[MAX_PLAYERS] = {}, silentSince_ = 0; bool coverStale_ = false; uint32_t coverRetryAt_ = 0, lookAt_ = 0; std::string coverKey_, coverFailed_, lastPicture_ = "none yet", wordsWanted_; uint32_t wordsAt_ = 0, decideAt_ = 0, pushedUntil_ = 0, volumeAt_ = 0;
   bool haveCover_ = false, pushed_ = false, haveImage_ = false, pendingCover_ = false, hotspot_ = false, listened_ = false, night_ = false, lightOn_ = true;
   uint8_t coverRgb_[BYTES], accent_[3] = {255, 255, 255}; float lightLevel_ = .5f; int least_ = 1 << 30;
   // The idle picture, played from its file: how many frames, which one is next and when.

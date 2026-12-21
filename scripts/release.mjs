@@ -1,5 +1,5 @@
-// npm run release: the four files of a release, built and checked, in build/release-<version>. It publishes nothing; the Forgejo workflow
-// (.forgejo/workflows/release.yml) publishes them, and by hand they are uploaded to a release on Forgejo (docs/UPDATES.md).
+// npm run release: the four files of a release, built and checked, in build/release-<version>. It publishes nothing; the workflows
+// (.github/workflows/release.yml, .forgejo/workflows/release.yml) publish them, or by hand they are uploaded to a release (docs/UPDATES.md).
 //   npm run release                    builds (signed when private/update-key.pem is there, unsigned otherwise), checks, copies
 //   npm run release -- --check         builds nothing: checks the files that are in build/
 //   npm run release -- --signed        refuses to make a release without the key
@@ -43,7 +43,7 @@ export function releaseProblems(dir, pem, wanted, names = releaseNames()) {
   return wrong;
 }
 
-/** The text of a release on Forgejo. */
+/** The text of a release. */
 export function releaseNotes(now, signedWith) {
   const n = releaseNames();
   return [
@@ -69,5 +69,5 @@ if (import.meta.filename === process.argv[1]) try {
   const sum = f => createHash('sha256').update(readFileSync(join(to, f))).digest('hex').slice(0, 16);
   console.log(`\nVersion ${now}, in build/release-${now}:`); for (const f of Object.values(names)) console.log(`  ${f.padEnd(36)} ${String(readFileSync(join(to, f)).length >> 10).padStart(5)} KB  sha256 ${sum(f)}...`);
   console.log(pem ? `Signed with the key ${publicHalf(pem).name}.` : 'NOT signed: there is no key. The release notes say so.');
-  console.log('Nothing is published. The Forgejo workflow publishes a release when the version in package.json rises on main (docs/UPDATES.md).');
+  console.log('Nothing is published. The workflow of the forge publishes a release when the version in package.json rises on main (docs/UPDATES.md).');
 } catch (e) { console.error(e.message); process.exit(1); }

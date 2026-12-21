@@ -1,0 +1,96 @@
+# A release of the firmware on GitHub, made by a rise of "version" in package.json and by nothing else.
+#
+# Every push to main that changes package.json reads the version. If a release v<version> exists, nothing happens. If none exists, the
+# firmware is built, the tests run, and the tag v<version> and the release with its four files are made on that commit with gh. The build
+# gets GitHub's address of the newest release as the panels' Update address, so a panel installed from it is offered every later release
+# (docs/UPDATES.md): https://github.com/<owner>/<repository>/releases/latest/download/now-playing-cosmic-unicorn.json
+#
+# Secret (Settings > Secrets and variables > Actions), optional: UPDATE_KEY, the whole text of private/update-key.pem. Without it the
+# release is built unsigned and its notes say so. Actions are pinned to commits, with the version beside each.
+# The sister repository's .forgejo/workflows/release.yml does the same on Forgejo.
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.server_url == 'https://github.com'  # Forgejo reads this folder too and has no such runner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    env:
+      UV_PYTHON_INSTALL_DIR: ${{ github.workspace }}/.tools/python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Version
+        id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error::package.json says version $version; a release needs three numbers such as 0.3.0."; exit 1; fi
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then echo "Version $version is released already: nothing to do." >> "$GITHUB_STEP_SUMMARY"; echo "wanted=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then echo "::error::The tag v$version exists without a release. Tags are made here: delete it, or raise the version."; exit 1; fi
+          newest=$(git tag --list 'v[0-9]*' | sed 's/^v//' | sort -V | tail -n 1)
+          if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$newest" "$version" | sort -V | tail -n 1)" != "$version" ]; then echo "::error::Version $version is lower than $newest. A panel never goes back: raise the version."; exit 1; fi
+          echo "wanted=true" >> "$GITHUB_OUTPUT"
+      - name: Tools
+        if: steps.read.outputs.wanted == 'true'
+        run: |
+          pipx install uv==0.9.12
+          sudo apt-get install -y -qq --no-install-recommends pigz > /dev/null
+      - name: Cache of ESPHome and its compilers
+        if: steps.read.outputs.wanted == 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            .tools/esphome
+            .tools/pimoroni-pico
+            .tools/python
+          key: tools-${{ hashFiles('scripts/esphome.mjs') }}
+      - run: npm ci
+        if: steps.read.outputs.wanted == 'true'
+      - name: The key that signs updates
+        if: steps.read.outputs.wanted == 'true'
+        env:
+          KEY: ${{ secrets.UPDATE_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then mkdir -p private && (umask 077 && printf '%s\n' "$KEY" > private/update-key.pem); echo "Signing with the key from UPDATE_KEY."; else echo "No secret UPDATE_KEY: this release is built unsigned, and its notes say so."; fi
+      - name: Build
+        if: steps.read.outputs.wanted == 'true'
+        run: node scripts/release.mjs --updates "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/now-playing-cosmic-unicorn.json"
+      - name: Take the key away again
+        if: always()
+        run: rm -f private/update-key.pem
+      - name: Test
+        if: steps.read.outputs.wanted == 'true'
+        run: npm test
+      - name: Tag and publish
+        if: steps.read.outputs.wanted == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.read.outputs.version }}
+        run: |
+          dir="build/release-$VERSION"
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Now Playing $VERSION" --notes-file "$dir/notes.md" --latest \
+            "$dir/now-playing-cosmic-unicorn.uf2" "$dir/now-playing-cosmic-unicorn.bin.gz" "$dir/now-playing-cosmic-unicorn.bin.gz.md5" "$dir/now-playing-cosmic-unicorn.json"
+          echo "Now Playing $VERSION is out: panels that look at GitHub are offered it within six hours." >> "$GITHUB_STEP_SUMMARY"

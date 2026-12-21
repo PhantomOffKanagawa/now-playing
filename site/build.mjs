@@ -5,13 +5,14 @@
 //   npm run site                                   build for http://localhost:8125/ (only for trying it out)
 //   npm run site -- --address https://example.com/now-playing/    build for where it will be served (https, ending in /)
 //   npm run site -- --downloads <address/>         where the firmware is downloaded (default: the newest release on Forgejo)
+//   npm run site -- --public                       the repository is public: no note about signing in for the download
 //   npm run site -- --serve [--port 8125]          build and serve it on this computer only
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { FILE, FORGEJO, LATEST, REPOSITORY, root, version } from '../scripts/project.mjs';
+import { FILE, FORGEJO, GITHUB, LATEST, REPOSITORY, root, version } from '../scripts/project.mjs';
 import { check, forBrowser, place } from './text.mjs';
 import { head, icons, manifest, markSvg, tail, worker } from './pwa.mjs';
 import { BOOTSEL, DOWNLOAD, DRIVE, WIFI } from './figures.mjs';
@@ -20,10 +21,11 @@ export const SRC = join(root, 'site/src'), DIST = join(root, 'site/dist');
 const TEXT = new Set(['.html', '.js', '.css', '.webmanifest', '.json']);
 
 /** The values that replace {{name}} in the files. */
-export function values({ address = 'http://localhost:8125/', downloads = LATEST } = {}) {
+export function values({ address = 'http://localhost:8125/', downloads = LATEST, public: isPublic = false } = {}) {
   if (!/^https?:\/\/[^\s"'<>]+\/$/.test(address)) throw new Error('--address wants the full address of the site, ending in /, such as https://example.com/now-playing/');
   if (!/^https:\/\/[^\s"'<>]+\/$/.test(downloads)) throw new Error('--downloads wants an https address ending in /');
-  return { address, callback: address + 'callback/', download: downloads + FILE + '.uf2', releases: `${FORGEJO}/${REPOSITORY}/releases`, repository: `${FORGEJO}/${REPOSITORY}`, version: version() };
+  const forge = downloads.startsWith(GITHUB) ? GITHUB : FORGEJO;  // the links to the source and the releases go where the downloads come from
+  return { public: isPublic, address, callback: address + 'callback/', download: downloads + FILE + '.uf2', releases: `${forge}/${REPOSITORY}/releases`, repository: `${forge}/${REPOSITORY}`, version: version() };
 }
 export function fill(text, v) { return text.replace(/\{\{(\w+(?:\.\w+)?)\}\}/g, (all, k) => { if (!(k in v)) throw new Error('no value for ' + all); return v[k]; }); }
 /** The texts that the browser's scripts use, as a script that sets globalThis.NP_TEXT; < is escaped so that no text can end the script. */
@@ -48,6 +50,7 @@ export function build(options = {}, to = DIST) {
     if (!TEXT.has(extname(f))) { cpSync(join(SRC, f), out); continue; }
     let text = readFileSync(join(SRC, f), 'utf8');
     if (f.endsWith('.html')) {
+      if (v.public) text = text.replace(/[ \t]*<p class="note">\{\{t:install\.private\}\}<\/p>\n?/, '');  // the download needs no signing in
       text = place(fill(text, { ...v, ...fig, head: head(up), tail: f.startsWith('callback/') ? '' : tail(up), mark: markSvg(26), text: textScript(doc, used) }), words);
     } else text = fill(text, v);
     writeFileSync(out, stamp(text, f, mark));
@@ -72,7 +75,7 @@ export function serve(dir, port = 8125) {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2), word = n => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
   const port = +(word('--port') || 8125), address = word('--address') || `http://localhost:${port}/`;
-  const r = build({ address, downloads: word('--downloads') });
+  const r = build({ address, downloads: word('--downloads'), public: args.includes('--public') });
   console.log(`site/dist: ${r.files.length} files for ${address}; Spotify redirect URI ${r.values.callback}`);
   if (!address.startsWith('https://')) console.log('Spotify accepts only https redirect URIs (or http://127.0.0.1): build with --address https://... for real use.');
   if (args.includes('--serve')) { serve(r.to, port); console.log(`Serving on http://localhost:${port}/ (Ctrl+C stops it)`); }

@@ -55,6 +55,7 @@ class Panel {
   float freezes() const { return kept_.number("freezes"); }
   /** While a new version is written the first core is held up again and again; that is not a picture that stands still. */
   void updating(bool on) { updating_ = on; }
+  bool updating() const { return updating_; }
 
   // ---- the panel's own network (hotspot.h)
   /** Before start(): its name, and the password that the build was given for it; without one the panel makes its own at the first start. */
