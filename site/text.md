@@ -1,6 +1,6 @@
 # Now Playing: every word of the setup site
 
-Every text a visitor reads on the setup site is here, in reading order: the setup page, then the page that Spotify sends the browser back to. Change a text here, then run `npm run site`; `node site/text.mjs check` says what is wrong, by key.
+Every text a visitor reads on the setup site is here, in reading order: the welcome page, the install page, then the page that Spotify sends the browser back to. Change a text here, then run `npm run site`; `node site/text.mjs check` says what is wrong, by key.
 
 How this file is built, exactly (the same as the sister project Tidepool's):
 
@@ -36,6 +36,217 @@ Not made by or affiliated with Spotify. Spotify is a trademark of Spotify AB.
 ### foot.improv
 
 Wi-Fi over USB speaks [Improv](https://www.improv-wifi.com/), the way ESPHome takes Wi-Fi over a cable. This page loads nothing from anywhere else.
+
+### foot.about
+> The install page's footer: the link back to the welcome page. Fits 30.
+
+About Now Playing
+
+### foot.sister
+> The welcome page's footer.
+
+A sister of [Tidepool](https://phantomoffkanagawa.github.io/tidepool/welcome/), a pool of fish for the same panel: the two setup sites read as one family.
+
+## Welcome / Top
+
+### welcome.title
+> The browser tab. Fits 60.
+
+Now Playing: the cover of what plays, on an LED panel
+
+### welcome.description
+> Search results and link previews. Fits 160.
+
+ESPHome firmware for a Pimoroni Cosmic Unicorn: the cover of what plays in Home Assistant or on Spotify, shrunk on the panel, with a clock when nothing plays.
+
+### hero.title
+> The large heading. Fits 50.
+
+The cover of what plays, on 32 × 32 LEDs.
+
+### hero.lede
+> Under the heading. Fits 300.
+
+Now Playing is firmware for a Pimoroni Cosmic Unicorn. It follows any media player of Home Assistant, or Spotify directly, fetches the cover, shrinks it on the panel itself and fades it in. When nothing plays it shows a clock, a picture of your own, or nothing. One file to install, and it keeps itself up to date.
+
+### hero.install
+> The main button, here and at the end of the page. Fits 20.
+
+Put it on a panel
+
+### hero.github
+> The label of the GitHub button, read aloud. Fits 30.
+
+The source on GitHub
+
+### pic.title
+> Under the first picture. Fits 60.
+
+A cover, with the title passing once along the bottom.
+
+### pic.title.alt
+> The first picture, read aloud.
+
+An LED panel showing a sun over violet dunes, with the word DUNES passing along the bottom.
+
+### pic.paused
+> Under the second picture. Fits 60.
+
+Paused: the clock in the corner, over the cover.
+
+### pic.paused.alt
+> The second picture, read aloud.
+
+The same cover, dimmer, with the time 21:07 in small amber digits at the bottom right.
+
+### pic.clock
+> Under the third picture. Fits 60.
+
+Nothing playing: the time and the day.
+
+### pic.clock.alt
+> The third picture, read aloud.
+
+A dark panel with 21:07 in large white digits and SUN 20 in grey under it.
+
+### pic.analog
+> Under the fourth picture. Fits 60.
+
+Or an analog face, a ring of dots, a bar: seven faces.
+
+### pic.analog.alt
+> The fourth picture, read aloud.
+
+A dark panel with an analog clock face of dots showing 21:07.
+
+### pic.note
+> Under the four pictures.
+
+Drawn by the panel's own code on this computer (`npm run preview`), from a picture made for this page. Real LEDs are brighter and rounder.
+
+## Welcome / 01 What it is
+
+### what.title
+
+What it is
+
+### what.players.title
+> Fits 20.
+
+Any player.
+
+### what.players.text
+
+Spotify, Sonos, Music Assistant, Plex, a TV, a Cast device: anything Home Assistant shows as a media player with a picture. Up to four at once; the one that plays is shown.
+
+### what.spotify.title
+> Fits 30.
+
+Spotify without Home Assistant.
+
+### what.spotify.text
+
+Sign in once on the install page with a Spotify app of your own, hand the panel the sign-in, and it asks Spotify what plays. Its keys play, pause and skip.
+
+### what.covers.title
+> Fits 30.
+
+Covers decoded on the panel.
+
+### what.covers.text
+
+JPEG, PNG and GIF, shrunk to 32 × 32 in linear light and tuned for LEDs, on a chip with 264 KB of memory. The LEDs keep moving while a cover loads.
+
+### what.idle.title
+> Fits 30.
+
+A clock, or a picture of yours.
+
+### what.idle.text
+
+Seven clock faces, as the idle screen, when paused, or over the cover. Or a picture or animated GIF you upload, kept on the panel. Night mode by the clock or by the room's light.
+
+### what.keys.title
+> Fits 20.
+
+Nine keys.
+
+### what.keys.text
+
+Play, pause, skip, back, the title, volume and brightness. Every key is also an event in Home Assistant, where every setting is an entity too.
+
+### what.updates.title
+> Fits 20.
+
+Updates by themselves.
+
+### what.updates.text
+
+The panel looks at the newest release every six hours and offers it in Home Assistant with an Install button. Updates are signed; the panel takes nothing else from the internet.
+
+## Welcome / 02 What you need
+
+### needs.title
+
+What you need
+
+### needs.unicorn.name
+> Fits 30.
+
+A Pimoroni Cosmic Unicorn
+
+### needs.unicorn.text
+
+32 × 32 RGB LEDs with a Raspberry Pi Pico W on the back, a light sensor and nine keys. Nothing is soldered.
+
+### needs.cable.name
+> Fits 30.
+
+A USB cable
+
+### needs.cable.text
+
+For the first install, and for power afterwards. A phone charger does.
+
+### needs.follow.name
+> Fits 30.
+
+Something to follow
+
+### needs.follow.text
+
+Home Assistant on your Wi-Fi, or a Spotify account with a Spotify app of your own, made in a minute on Spotify's developer page. Or both.
+
+## Welcome / 03 How it goes
+
+### how.title
+
+How it goes
+
+### how.download
+
+Download one file from the newest release.
+
+### how.copy
+
+Hold BOOTSEL on the back of the panel while you plug in the cable, and drag the file onto the drive that appears. The panel restarts with Now Playing.
+
+### how.wifi
+
+Give it your Wi-Fi: over the same cable from the install page, or from your phone on the network the panel opens.
+
+### how.follow
+
+Home Assistant finds the panel and asks which player to follow. Or sign in to Spotify on the install page.
+
+### how.aside
+
+From then on the panel keeps itself up to date: a newer version shows up in Home Assistant, and one click installs it. The install page also shows the panel's log and every setting over the cable.
+
+### how.spotify
+> A button beside the install button. Fits 20.
+
+Spotify step
 
 ## Setup / Page
 

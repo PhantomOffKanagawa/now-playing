@@ -4,117 +4,72 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>{{t:install.title}}</title>
-<meta name="description" content="{{ta:install.description}}">
+<title>{{t:welcome.title}}</title>
+<meta name="description" content="{{ta:welcome.description}}">
 {{head}}
 <link rel="stylesheet" href="styles.css">
 </head>
-<body class="page">
-<header class="bar"><a class="mark" href="./">{{mark}}<span>{{t:name}}</span></a><nav><a class="pill" href="#connect-step">USB</a><a class="pill" href="#spotify">Spotify</a></nav></header>
-<main class="guide">
-  <h1>{{t:install.heading}}</h1>
-  <p class="intro">{{t:install.intro}}</p>
-  <p class="warn" id="noserial" hidden>{{t:usb.unsupported}}</p>
-  <div class="boards"><div class="board-card" aria-current="true"><b>{{t:board.name}}</b><small>{{t:board.about}}</small></div></div>
+<body class="page welcome">
+<header class="bar"><a class="mark" href="./">{{mark}}<span>{{t:name}}</span></a><nav><a class="pill" href="install/">{{t:hero.install}}</a></nav></header>
 
-  <div class="step" data-n="01"><div>
-    <h3>{{t:step.download.title}}</h3>
-    <p><a class="download" href="{{download}}" download>{{t:install.download}}</a></p>
-    {{tp:step.download.text}}
-    <p class="note">{{t:install.private}}</p>
-    {{fig.download}}
-  </div></div>
+<section class="hero">
+  <div class="hero-text">
+    <h1>{{t:hero.title}}</h1>
+    <p class="lede">{{t:hero.lede}}</p>
+    <p class="cta"><a class="pill primary" href="install/">{{t:hero.install}}</a><a class="pill square" href="{{repository}}" aria-label="{{ta:hero.github}}" title="{{ta:hero.github}}"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a></p>
+  </div>
+  <div class="strip" role="list">
+    <figure role="listitem"><img src="pictures/cover-title.png" width="384" height="384" alt="{{ta:pic.title.alt}}" loading="eager"><figcaption>{{t:pic.title}}</figcaption></figure>
+    <figure role="listitem"><img src="pictures/paused.png" width="384" height="384" alt="{{ta:pic.paused.alt}}"><figcaption>{{t:pic.paused}}</figcaption></figure>
+    <figure role="listitem"><img src="pictures/clock-large.png" width="384" height="384" alt="{{ta:pic.clock.alt}}"><figcaption>{{t:pic.clock}}</figcaption></figure>
+    <figure role="listitem"><img src="pictures/clock-analog.png" width="384" height="384" alt="{{ta:pic.analog.alt}}"><figcaption>{{t:pic.analog}}</figcaption></figure>
+  </div>
+  <p class="strip-note">{{t:pic.note}}</p>
+</section>
 
-  <div class="step" data-n="02"><div>
-    <h3>{{t:step.bootsel.title}}</h3>
-    {{tp:step.bootsel.text}}
-    {{fig.bootsel}}
-  </div></div>
+<main class="overview">
+  <section class="ov" id="what">
+    <p class="ov-n" aria-hidden="true">01</p>
+    <h2>{{t:what.title}}</h2>
+    <ul class="points">
+      <li><b>{{t:what.players.title}}</b> {{t:what.players.text}}</li>
+      <li><b>{{t:what.spotify.title}}</b> {{t:what.spotify.text}}</li>
+      <li><b>{{t:what.covers.title}}</b> {{t:what.covers.text}}</li>
+      <li><b>{{t:what.idle.title}}</b> {{t:what.idle.text}}</li>
+      <li><b>{{t:what.keys.title}}</b> {{t:what.keys.text}}</li>
+      <li><b>{{t:what.updates.title}}</b> {{t:what.updates.text}}</li>
+    </ul>
+  </section>
 
-  <div class="step" data-n="03"><div>
-    <h3>{{t:step.drag.title}}</h3>
-    {{tp:step.drag.text}}
-    {{fig.drive}}
-  </div></div>
+  <section class="ov" id="needs">
+    <p class="ov-n" aria-hidden="true">02</p>
+    <h2>{{t:needs.title}}</h2>
+    <ul class="need">
+      <li><h3>{{t:needs.unicorn.name}}</h3><p>{{t:needs.unicorn.text}}</p></li>
+      <li><h3>{{t:needs.cable.name}}</h3><p>{{t:needs.cable.text}}</p></li>
+      <li><h3>{{t:needs.follow.name}}</h3><p>{{t:needs.follow.text}}</p></li>
+    </ul>
+  </section>
 
-  <div class="step" data-n="04" id="connect-step"><div>
-    <h3>{{t:step.wifi.title}}</h3>
-    {{tp:step.wifi.text}}
-    {{fig.wifi}}
-    <h4>{{t:step.wifi.usb}}</h4>
-    <div class="usb" id="usb">
-      <div class="usb-row"><button type="button" class="btn" id="connect">{{t:usb.connect}}</button><button type="button" class="btn ghost" id="logopen">{{t:log.show}}</button></div>
-      <p class="say" id="usbsay" role="status"></p>
-      <dl class="status" id="status" hidden></dl>
-      <form class="wifi" id="wifi" autocomplete="off" hidden>
-        <label><span>{{t:wifi.ssid}}</span><input id="ssid" maxlength="32" autocomplete="off"></label>
-        <label><span>{{t:wifi.password}}</span><input id="password" type="password" maxlength="63" autocomplete="off"></label>
-        <div class="usb-row"><button class="btn" id="join">{{t:wifi.send}}</button></div>
-        <p class="say" id="wifisay" role="status"></p>
-        <p class="note">{{t:wifi.note}}</p>
-      </form>
-      <section class="log" id="log" hidden aria-label="{{ta:log.label}}"><div class="log-bar"><span class="log-state" id="logstate" role="status">{{t:log.idle}}</span><span class="log-tools"><button type="button" data-do="pause">{{t:log.pause}}</button><button type="button" data-do="clear">{{t:log.clear}}</button><button type="button" data-do="copy">{{t:log.copy}}</button><button type="button" data-do="save">{{t:log.save}}</button><button type="button" data-do="close">{{t:log.close}}</button></span></div><pre class="log-lines" id="loglines" tabindex="0"></pre></section>
-      <p class="note">{{t:usb.note}}</p>
-      <p class="note">{{t:log.never}} {{t:usb.linux}}</p>
-    </div>
-    <h4>{{t:step.wifi.phone}}</h4>
-    {{tp:hotspot.opens}}{{tp:hotspot.keys}}{{tp:hotspot.page}}{{tp:hotspot.off}}
-  </div></div>
-
-  <div class="step" data-n="05" id="ha"><div>
-    <h3>{{t:step.ha.title}}</h3>
-    {{tp:ha.find}}{{tp:ha.player}}{{tp:ha.voice}}{{tp:ha.address}}{{tp:ha.actions}}{{tp:ha.source}}
-  </div></div>
-
-  <div class="step" data-n="06" id="spotify"><div>
-    <h3>{{t:step.spotify.title}}</h3>
-    {{tp:step.spotify.text}}
-    <ol class="list">
-      <li>{{t:spotify.s1}}</li>
-      <li>{{t:spotify.s2}}</li>
-      <li>{{t:spotify.s3}}<div class="copy"><code id="redirect">{{callback}}</code><button type="button" class="btn ghost" data-copy="redirect">{{t:spotify.copy}}</button></div></li>
-      <li>{{t:spotify.s4}}</li>
-      <li>{{t:spotify.s5}}</li>
+  <section class="ov" id="how">
+    <p class="ov-n" aria-hidden="true">03</p>
+    <h2>{{t:how.title}}</h2>
+    <ol class="how">
+      <li><p>{{t:how.download}}</p></li>
+      <li><p>{{t:how.copy}}</p></li>
+      <li><p>{{t:how.wifi}}</p></li>
+      <li><p>{{t:how.follow}}</p></li>
     </ol>
-    <p>{{t:spotify.then}}</p>
-    <form class="usb" id="spotify-form" autocomplete="off">
-      <label><span>{{t:spotify.client}}</span><input id="client" maxlength="32" autocomplete="off" spellcheck="false"></label>
-      <div class="usb-row"><button class="btn" id="signin">{{t:spotify.signin}}</button></div>
-      <p class="say" id="spotifysay" role="status"></p>
-    </form>
-    <div class="usb hand" id="hand" hidden>
-      <p><b>{{t:spotify.have}}</b></p>
-      <p class="say" id="handsay" role="status"></p>
-      <div id="paste" hidden>
-        <p class="note">{{t:spotify.paste}}</p>
-        <div class="copy"><input id="signintext" class="secret" readonly aria-label="{{ta:spotify.signin.label}}" spellcheck="false"><button type="button" class="btn ghost" data-copy="signintext">{{t:spotify.copy}}</button></div>
-        <div class="usb-row"><a class="btn ghost" href="#connect-step">{{t:spotify.usbinstead}}</a><button type="button" class="btn ghost" id="forget">{{t:spotify.forget}}</button></div>
-        <p class="note">{{t:spotify.keeps}}</p>
-      </div>
-    </div>
-    <p class="note">{{t:spotify.premium}}</p>
-  </div></div>
-
-  <div class="step" data-n="07" id="settings-step"><div>
-    <h3>{{t:step.settings.title}}</h3>
-    {{tp:step.settings.text}}
-    <div class="usb settings" id="settings"><div class="usb-row"><button type="button" class="btn settings-open">{{t:set.open}}</button><button type="button" class="btn ghost settings-again" hidden>{{t:set.again}}</button></div><p class="settings-state note" role="status">{{t:set.first}}</p><div class="settings-list"></div></div>
-  </div></div>
-
-  <div class="step" data-n="··"><div>
-    <h3>{{t:keys.title}}</h3>
-    <dl class="keys"><dt>A</dt><dd>{{t:keys.a}}</dd><dt>B</dt><dd>{{t:keys.b}}</dd><dt>C</dt><dd>{{t:keys.c}}</dd><dt>D</dt><dd>{{t:keys.d}}</dd><dt>{{t:keys.sleep.name}}</dt><dd>{{t:keys.sleep}}</dd><dt>{{t:keys.vol.name}}</dt><dd>{{t:keys.vol}}</dd><dt>{{t:keys.bright.name}}</dt><dd>{{t:keys.bright}}</dd></dl>
-    {{tp:keys.erase}}{{tp:keys.events}}
-  </div></div>
+    <p class="aside">{{t:how.aside}}</p>
+    <p class="cta"><a class="pill primary" href="install/">{{t:hero.install}}</a><a class="pill" href="install/#spotify">{{t:how.spotify}}</a></p>
+  </section>
 
   <footer>
     <p>{{t:foot.source}}</p>
-    <p>{{t:foot.improv}}</p>
+    <p>{{t:foot.sister}}</p>
     <p class="quiet">{{t:foot.trademark}}</p>
   </footer>
 </main>
-{{text}}
-<script type="module" src="app.js"></script>
 {{tail}}
 </body>
 </html>

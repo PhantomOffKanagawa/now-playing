@@ -107,3 +107,33 @@ footer{margin-top:72px;padding-top:28px;border-top:1px solid var(--line);color:v
   .usb-row .btn{flex:1 1 auto}
 }
 .narrow .guide{max-width:620px}
+
+/* The welcome page: the words and four pictures of the panel at the top, then three short sections, as Tidepool's welcome page in small. */
+.welcome .hero{max-width:1100px;margin:0 auto;padding:clamp(40px,8vh,96px) clamp(20px,6vw,56px) 0}
+.welcome .hero-text{max-width:720px}
+.welcome h1{font-size:clamp(38px,6.4vw,76px);margin-bottom:18px}
+.lede{color:#c3cad1;font-size:clamp(16px,1.6vw,19px);max-width:34em;text-wrap:pretty}
+.cta{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:26px}
+.pill.primary{background:var(--accent);border-color:var(--accent);color:#031012}.pill.primary:hover,.pill.primary:focus-visible{color:#031012;filter:brightness(1.08)}
+.pill.square{width:36px;padding:0;justify-content:center;flex:none}.pill .gh{width:18px;height:18px;fill:currentColor}
+.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(10px,2vw,22px);margin-top:clamp(36px,6vh,64px)}
+.strip figure{margin:0;display:grid;gap:8px}
+.strip img{display:block;width:100%;height:auto;aspect-ratio:1;border-radius:10px;border:1px solid var(--line);background:#000;image-rendering:auto}
+.strip figcaption{font-size:13.5px;color:var(--soft);line-height:1.4}
+.strip-note{margin:16px 0 0;font-size:13px;color:var(--faint)}
+.overview{max-width:1100px;margin:0 auto;padding:clamp(40px,7vh,80px) clamp(20px,6vw,56px) calc(56px + env(safe-area-inset-bottom))}
+.ov{display:grid;grid-template-columns:64px minmax(0,1fr);gap:0 24px;padding:36px 0;border-top:1px solid var(--line)}
+.ov-n{font:600 13px/2.4 var(--mono);color:var(--accent)}
+.ov h2{font-size:clamp(24px,3vw,32px);line-height:1.15;letter-spacing:-.015em;font-weight:600;margin-bottom:16px;grid-column:2}
+.ov>:not(.ov-n){grid-column:2}
+.points{list-style:none;padding:0;display:grid;gap:12px;color:var(--soft);max-width:48em}
+.points li::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin:0 10px 3px 0}
+.need{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.need li{padding:16px 18px;border:1px solid var(--line);border-radius:10px;background:#071417}
+.need h3{font-size:16px;margin-bottom:6px}.need p{color:var(--soft);font-size:14.5px}
+.how{padding-left:0;list-style:none;counter-reset:how;display:grid;gap:10px;max-width:44em}
+.how li{counter-increment:how;display:grid;grid-template-columns:28px 1fr;gap:12px;color:var(--soft)}
+.how li::before{content:counter(how,decimal-leading-zero);font:600 13px/1.8 var(--mono);color:var(--accent)}
+.aside{margin-top:18px;color:var(--soft);max-width:44em;font-size:15px}
+@media (max-width:760px){.strip{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:560px){.ov{grid-template-columns:1fr}.ov h2,.ov>:not(.ov-n){grid-column:1}.ov-n{line-height:1.6;margin-bottom:4px}.welcome .bar nav{display:flex}}

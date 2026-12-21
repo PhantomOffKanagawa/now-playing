@@ -1,5 +1,5 @@
 // The page that Spotify sends the browser back to (the redirect URI): it checks the state, trades the code for the refresh token
-// (spotify.js) and goes back to the setup page's Spotify step with the sign-in in the tab's session storage. The token is shown
+// (spotify.js) and goes back to the install page's Spotify step with the sign-in in the tab's session storage. The token is shown
 // nowhere, logged nowhere and kept nowhere else. On any problem the page says why, with a way back.
 import { KEYS, exchange, outcome, signInText } from '../spotify.js';
 import { t, th } from '../text.js';
@@ -15,6 +15,6 @@ else {
   exchange({ code: r.code, redirect, client: r.client, verifier: r.verifier }).then(token => {
     sessionStorage.setItem(KEYS.signin, signInText(r.client, token));
     sessionStorage.removeItem(KEYS.verifier); sessionStorage.removeItem(KEYS.state);
-    location.replace('../#spotify');
+    location.replace('../install/#spotify');
   }).catch(e => { say.textContent = t('cb.exchange', { error: e.message }); back.hidden = false; });
 }
