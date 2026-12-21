@@ -6,7 +6,7 @@ name: site
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'scripts/project.mjs', 'package.json', '.github/workflows/site.yml']
+    paths: ['site/**', 'dashboard/**', 'scripts/project.mjs', 'package.json', '.github/workflows/site.yml']
   workflow_dispatch:
 
 permissions:

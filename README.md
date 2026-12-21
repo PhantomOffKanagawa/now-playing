@@ -53,7 +53,9 @@ Wi-Fi network with Home Assistant on it, or a Spotify account (Premium for the a
 | **Any player** | Spotify, Sonos, Music Assistant, Plex, a TV, a Cast device: anything Home Assistant shows as a `media_player` with a picture. Up to four at once; the one that plays is shown. Chosen while the panel runs, in Home Assistant or on the panel's own page. |
 | **Spotify without Home Assistant** | Sign in once on the install page with a Spotify app of your own, hand the panel the sign-in over USB or through Home Assistant, and the panel asks Spotify what plays; its keys control it. Or both: Spotify while it plays, Home Assistant's player otherwise. |
 | **Covers decoded on the panel** | JPEG (decoded at 1/2, 1/4 or 1/8 of its size while it is read), PNG and GIF, shrunk by area in linear light and tuned for LEDs (saturation, a floor for the dimmest steps, white balance), on a chip with 264 KB of memory. The LEDs keep moving while a cover loads. |
-| **Clock faces** | Large digits with the day, the hour over the minutes, a ring of sixty dots, an analog face with marks or plain, a small clock in the corner, or a bar: as the idle screen, when paused, or over the cover, where a plate, an outline or a shadow keeps it readable. |
+| **Clock faces** | Choose from 21 faces for idle and over the cover, including [Prism, Sunset and Disco](docs/media/retro-clocks.png), digital and analog clocks, and [11 illustrated faces](docs/media/clock-gallery.png). |
+| **Clock layout** | Every face has an original design plus [Large, Stacked, Bar and With date](docs/media/clock-layouts.png). Idle and cover layouts are independent. |
+| **[Clock studio](dashboard/README.md)** | Preview and apply clock settings in Home Assistant. Daylight follows the Sun integration and Lunar shows the phase from the Moon integration. |
 | **Idle screen** | The clock, a picture or animated GIF you upload (kept on the panel, up to 48 frames), the last cover dimmed, or dark. |
 | **Title and progress** | Title and artist pass once along the bottom when the track changes, and a progress bar; both optional. |
 | **Night and brightness** | Night mode by the clock, by the room's light (the panel's own sensor), or both: dim, a clock, or dark. Auto brightness follows the room. |
@@ -61,10 +63,24 @@ Wi-Fi network with Home Assistant on it, or a Spotify account (Premium for the a
 | **A local API** | Push a picture (now, or as the idle picture), show a picture from an address, set the brightness or choose the player: an [OpenAPI description](docs/openapi.json) and an upload page at `/image`. |
 | **No app** | Wi-Fi over USB from a browser, or with the panel's own network and a QR code on its LEDs. Every setting is an entity in Home Assistant and on the panel's own web page. Holding both brightness keys erases everything after a countdown. |
 
+## Clock Studio
+
+[Try all 21 faces in your browser](https://phantomoffkanagawa.github.io/now-playing/#clocks) or [download Clock Studio for Home Assistant](https://github.com/PhantomOffKanagawa/now-playing/releases/latest/download/now-playing-clock.js).
+
+![Prism, Sunset and Disco rendered by the firmware](docs/media/retro-clocks.png)
+
+Choose a face and layout for **Idle**, then switch to **Cover** to set a different clock over your music. For example, use Daylight with the date at idle and a narrow Lunar bar over album art. The bar moves up one LED when playback progress is enabled. Clock Studio groups the large, stacked, bar and corner designs under **Classic**.
+
+![Daylight in Large, Stacked, Bar and With date layouts](docs/media/clock-layouts.png)
+
+The card shows what the panel is playing alongside a snapshot of its LEDs. The separate clock preview lets you try changes before you select **Apply to panel**. Display settings include brightness, saturation, crossfade, cover fit, titles and progress.
+
+[Set up the card and camera](dashboard/README.md) with firmware 0.4.0 or later. The card is optional. You can still use the ESPHome entities directly.
+
 ## Home Assistant
 
-**Choose the players.** The panel follows up to four `media_player` entities, written into one setting separated by spaces, and shows the
-one that plays: when two play, the one that started last. It is one setting, kept on the panel, set in any of these ways:
+**Choose the players.** Enter up to four `media_player` entities separated by spaces. If several are playing, the panel shows the one that started most recently. The playback and volume keys target only the displayed player.
+You can set the player list in any of these ways:
 
 - In Home Assistant, on the panel's device page: the text **Media player**, such as `media_player.living_room media_player.kitchen`. (When the
   panel is added, Home Assistant also asks for it on a page of its own.)
@@ -95,7 +111,7 @@ switch **Keys control the player** on the panel turns this off; the keys then on
 | Panel (light) | On, off and brightness. |
 | Media player, Home Assistant address (text) | What the panel follows (up to four players), and how it reaches Home Assistant (empty: guessed from where it connects from). |
 | Show picture from address, Idle picture from address (text) | Shows the picture at an address now, or keeps it for when nothing plays. |
-| When nothing plays, When paused, Clock face, Clock face over the cover, Clock backdrop, Clock color, Cover fit (select) | What the LEDs show, and how; the backdrop (a plate, an outline, a shadow) keeps the clock readable over a cover. |
+| When nothing plays, When paused, Clock face, Clock face over the cover, Clock layout, Clock layout over the cover, Clock backdrop, Clock color, Cover fit (select) | What the LEDs show, and how; the backdrop (a plate, an outline, a shadow) keeps the clock readable over a cover. |
 | Night mode, At night, Night begins, Night ends, Night brightness, Night below room light | Night by the clock and/or the room's light. |
 | Auto brightness, Least brightness | Darker in a dark room. |
 | Title and artist, Progress bar, Clock over the cover, 24-hour clock, Crossfade, Color saturation (switch, number) | Details. |
@@ -118,6 +134,7 @@ curl -X POST "http://<panel>/api/url?url=http://example.com/a.png&seconds=0"    
 curl -X POST "http://<panel>/api/clear?target=idle"                                # forget the idle picture
 curl -X POST "http://<panel>/api/brightness?value=40"
 curl -X POST "http://<panel>/api/player?entity=media_player.kitchen"
+curl -o frame.png http://<panel>/api/frame.png                                     # Home Assistant Generic Camera still image
 curl -o frame.bmp http://<panel>/api/frame.bmp                                     # what the LEDs show, 32x32
 ```
 

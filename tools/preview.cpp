@@ -51,7 +51,7 @@ bool flag(int argc, char **argv, const char *name) { for (int i = 1; i < argc; i
 int main(int argc, char **argv) {
   if (argc < 2 || flag(argc, argv, "--help")) {
     puts("preview --out file.png [--image cover.jpg] [--state playing|paused|idle|pushed] [--idle clock|image|cover|dark] [--paused cover|clock-over|dim|clock]\n"
-         "        [--face large|stacked|ring|analog|'plain analog'|corner|bar] [--over] [--backdrop plate|'dark plate'|outline|shadow|none] [--time 21:07] [--title 'Song - Artist' --at 600] [--progress 0.4]\n"
+         "        [--face large|stacked|ring|analog|'plain analog'|corner|bar|prism|sunset|disco|calendar|split|miami|arcade|vinyl|skyline|orbit|cassette|equalizer|lunar|daylight] [--layout original|large|stacked|bar|'with date'] [--over] [--backdrop plate|'dark plate'|outline|shadow|none] [--time 21:07] [--title 'Song - Artist' --at 600] [--progress 0.4]\n"
          "        [--fit crop|fit|stretch] [--saturation 1.2] [--frame N] [--night clock|dark] [--color r,g,b|cover] [--dot 12] [--flat]");
     return argc < 2 ? 1 : 0;
   }
@@ -71,6 +71,7 @@ int main(int argc, char **argv) {
   s.clockAlways = flag(argc, argv, "--over"); const std::string night = arg(argc, argv, "--night", ""); s.night = !night.empty(); s.atNight = night == "dark" ? State::NIGHT_DARK : night == "clock" ? State::NIGHT_CLOCK : State::NIGHT_DIM;
   Scene scene; scene.progress = (float) atof(arg(argc, argv, "--progress", "-1")); decide(s, scene);
   const std::string face = arg(argc, argv, "--face", "large"); for (int f = 0; f < (int) Face::COUNT; f++) if (face == faceName((Face) f)) { scene.face = scene.overFace = (Face) f; }
+  scene.layout = layoutOf(arg(argc, argv, "--layout", "original"));
   scene.backdrop = backdropOf(std::string(arg(argc, argv, "--backdrop", "plate")).c_str());
   int hh = 21, mm = 7; sscanf(arg(argc, argv, "--time", "21:07"), "%d:%d", &hh, &mm); scene.time.valid = true; scene.time.hour = hh; scene.time.minute = mm; scene.time.second = 30; scene.time.weekday = 0; scene.time.day = 20; scene.time.month = 12;
   scene.hours24 = !flag(argc, argv, "--12h"); scene.fade = 0;

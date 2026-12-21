@@ -7,6 +7,7 @@
 //   npm run site -- --downloads <address/>         where the firmware is downloaded (default: the newest release on Forgejo)
 //   npm run site -- --public                       the repository is public: no note about signing in for the download
 //   npm run site -- --serve [--port 8125]          build and serve it on this computer only
+import { clockCard } from '../dashboard/bundle.mjs';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -44,7 +45,9 @@ export function build(options = {}, to = DIST) {
   const all = files(SRC), file = FILE + '.uf2', words = { version: v.version, file, releases: v.releases, repository: v.repository, callback: v.callback };
   const fig = { 'fig.download': DOWNLOAD(), 'fig.bootsel': BOOTSEL(), 'fig.drive': DRIVE(), 'fig.wifi': WIFI() };
   // The stamp is a hash of every source file, so that any change to the site, released or not, asks for new copies.
-  const mark = createHash('sha256').update(all.sort().map(f => f + readFileSync(join(SRC, f), 'utf8')).join('')).update(v.version).digest('hex').slice(0, 10);
+  const card = clockCard();
+  writeFileSync(join(to, 'now-playing-clock.js'), card);
+  const mark = createHash('sha256').update(card).update(all.sort().map(f => f + readFileSync(join(SRC, f), 'utf8')).join('')).update(v.version).digest('hex').slice(0, 10);
   for (const f of all) {
     const out = join(to, f), up = f.includes('/') ? '../' : ''; mkdirSync(join(out, '..'), { recursive: true });
     if (!TEXT.has(extname(f))) { cpSync(join(SRC, f), out); continue; }

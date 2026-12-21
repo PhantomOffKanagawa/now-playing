@@ -1,9 +1,10 @@
-// npm run release: the four files of a release, built and checked, in build/release-<version>. It publishes nothing; the workflows
+// npm run release: firmware files and dashboard card, built and checked, in build/release-<version>. It publishes nothing; the workflows
 // (.github/workflows/release.yml, .forgejo/workflows/release.yml) publish them, or by hand they are uploaded to a release (docs/UPDATES.md).
 //   npm run release                    builds (signed when private/update-key.pem is there, unsigned otherwise), checks, copies
 //   npm run release -- --check         builds nothing: checks the files that are in build/
 //   npm run release -- --signed        refuses to make a release without the key
 // Words after -- that are not these go on to npm run esphome (such as --updates <address>).
+import { clockCard } from '../dashboard/bundle.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -48,6 +49,16 @@ export function releaseNotes(now, signedWith) {
   const n = releaseNames();
   return [
     `${TITLE} ${now} for the Pimoroni Cosmic Unicorn.`, '',
+    ...(now === '0.4.0' ? [
+      '## What’s new', '',
+      '- Choose from 21 clock faces, each with five layouts. Set idle and cover clocks independently.',
+      '- Daylight follows the sun. Lunar displays the phase reported by Home Assistant’s Moon integration.',
+      '- Clock Studio previews changes, shows a panel snapshot and track details, and controls brightness, saturation and playback overlays.',
+      '- Playback and volume keys now target the displayed player when several sources are configured.',
+      '- The new PNG snapshot endpoint works with Home Assistant Generic Camera. Wi-Fi setup details stay off the snapshot.', '',
+    ] : []),
+    '## Downloads', '',
+    '- **now-playing-clock.js** is the optional Home Assistant card. [Installation guide](https://github.com/PhantomOffKanagawa/now-playing/tree/main/dashboard).',
     `- **${n.usb}**: the first install, over USB. Hold BOOTSEL on the back of the panel while you plug it in, and copy this file onto the drive that appears.`,
     `- **${n.update}**: an update over Wi-Fi from Home Assistant (ESPHome dashboard: Install > Manual download is not needed; see docs/UPDATES.md).`,
     `- **${n.manifest}** and **${n.sum}**: what a panel reads when its Update address points at this release.`, '',
@@ -65,6 +76,7 @@ if (import.meta.filename === process.argv[1]) try {
   const wrong = releaseProblems(built, pem, now);
   if (wrong.length) throw new Error(`These files are no release:\n- ${wrong.join('\n- ')}`);
   const to = join(built, 'release-' + now); mkdirSync(to, { recursive: true }); for (const f of Object.values(names)) cpSync(join(built, f), join(to, f));
+  writeFileSync(join(to, 'now-playing-clock.js'), clockCard());
   writeFileSync(join(to, 'notes.md'), releaseNotes(now, pem ? publicHalf(pem).name : '') + '\n');
   const sum = f => createHash('sha256').update(readFileSync(join(to, f))).digest('hex').slice(0, 16);
   console.log(`\nVersion ${now}, in build/release-${now}:`); for (const f of Object.values(names)) console.log(`  ${f.padEnd(36)} ${String(readFileSync(join(to, f)).length >> 10).padStart(5)} KB  sha256 ${sum(f)}...`);

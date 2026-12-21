@@ -19,7 +19,7 @@ struct Setting { const char *name; bool text; float usual = 0, least = 0, most =
 inline constexpr Setting SETTINGS[] = {
   {"player", true}, {"home-assistant", true},  // the media player's entity ID, and how the panel reaches Home Assistant (http://...:8123; empty: guessed from where it connects from)
   {"lit", false, 1, 0, 1}, {"brightness", false, 50, 0, 100}, {"auto-brightness", false, 0, 0, 1}, {"least-brightness", false, 8, 1, 100},
-  {"face", true}, {"over-face", true}, {"clock-backdrop", true}, {"clock-always", false, 0, 0, 1}, {"hours24", false, 1, 0, 1}, {"clock-color", true},
+  {"face", true}, {"layout", true}, {"over-layout", true}, {"over-face", true}, {"clock-backdrop", true}, {"clock-always", false, 0, 0, 1}, {"hours24", false, 1, 0, 1}, {"clock-color", true},
   {"idle", true}, {"paused", true}, {"words", false, 1, 0, 1}, {"progress", false, 0, 0, 1}, {"fade", false, 800, 0, 5000},
   {"night", true}, {"night-from", false, 1320, 0, 1439}, {"night-to", false, 420, 0, 1439}, {"night-does", true}, {"night-brightness", false, 10, 1, 100}, {"night-light", false, 3, 0, 100},
   {"saturation", false, 120, 50, 200}, {"fit", true}, {"keys-control", false, 1, 0, 1}, {"local-api", false, 1, 0, 1}, {"pushed-for", false, 30, 0, 86400},

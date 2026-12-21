@@ -112,7 +112,7 @@ A dark panel with 21:07 in large white digits and SUN 20 in grey under it.
 ### pic.analog
 > Under the fourth picture. Fits 60.
 
-Or an analog face, a ring of dots, a bar: seven faces.
+Analog is one of 21 clock faces.
 
 ### pic.analog.alt
 > The fourth picture, read aloud.
@@ -164,7 +164,7 @@ A clock, or a picture of yours.
 
 ### what.idle.text
 
-Seven clock faces, as the idle screen, when paused, or over the cover. Or a picture or animated GIF you upload, kept on the panel. Night mode by the clock or by the room's light.
+Twenty-one clock faces, as the idle screen, when paused, or over the cover. Or a picture or animated GIF you upload, kept on the panel. Night mode by the clock or by the room's light.
 
 ### what.keys.title
 > Fits 20.
@@ -173,7 +173,7 @@ Nine keys.
 
 ### what.keys.text
 
-Play, pause, skip, back, the title, volume and brightness. Every key is also an event in Home Assistant, where every setting is an entity too.
+Play, pause, skip and adjust volume on the player shown, even when you follow several. Other keys show the title or adjust brightness. Each key also sends a Home Assistant event.
 
 ### what.updates.title
 > Fits 20.
@@ -184,7 +184,49 @@ Updates by themselves.
 
 The panel looks at the newest release every six hours and offers it in Home Assistant with an Install button. Updates are signed; the panel takes nothing else from the internet.
 
-## Welcome / 02 What you need
+## Welcome / 02 Clock Studio
+
+### studio.title
+
+Try a clock face
+
+### studio.preview
+
+A 32 × 32 preview of the selected clock
+
+### studio.face
+
+Clock face
+
+### studio.layout
+
+Layout
+
+### studio.prev
+
+Previous face
+
+### studio.next
+
+Next face
+
+### studio.note
+
+The preview runs the firmware’s drawing code using your local time. Daylight and Lunar use a sample sky here. On the panel they follow Home Assistant’s Sun and Moon entities.
+
+### studio.description
+
+**Clock Studio** is an optional Home Assistant card. Choose separate faces and layouts for idle time and album covers. Preview changes before applying them, adjust brightness and saturation, and see the current track alongside a snapshot of the LEDs.
+
+### studio.download
+
+Download Clock Studio
+
+### studio.guide
+
+Set up the card
+
+## Welcome / 03 What you need
 
 ### needs.title
 
@@ -217,7 +259,7 @@ Something to follow
 
 Home Assistant on your Wi-Fi, or a Spotify account with a Spotify app of your own, made in a minute on Spotify's developer page. Or both.
 
-## Welcome / 03 How it goes
+## Welcome / 04 How it goes
 
 ### how.title
 

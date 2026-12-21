@@ -2,7 +2,7 @@
 // computer. Compiles the tool once into build/preview-tool (again when a source is newer). Options:
 //   --image <jpg|png|gif>      the cover or picture; without it the idle clock
 //   --state playing|paused|idle|pushed     --idle clock|picture|cover|dark     --paused cover|clock-over|dim|clock
-//   --face large|stacked|ring|analog|'plain analog'|corner|bar   --over (the clock over the cover)   --backdrop plate|'dark plate'|outline|shadow|none   --time 21:07 [--12h]
+//   --face large|stacked|ring|analog|'plain analog'|corner|bar|prism|sunset|disco|calendar|split|miami|arcade|vinyl|skyline|orbit|cassette|equalizer|lunar|daylight   --layout original|large|stacked|bar|'with date'   --over (the clock over the cover)   --backdrop plate|'dark plate'|outline|shadow|none   --time 21:07 [--12h]
 //   --title "Title - Artist" --at <ms into the passing words>   --progress 0.4   --fit crop|fit|stretch   --saturation 120
 //   --frame <n> (of a GIF)   --night   --color r,g,b|cover   --dot <pixels per LED, 12>   --flat (square LEDs)
 import { execFileSync } from 'node:child_process';

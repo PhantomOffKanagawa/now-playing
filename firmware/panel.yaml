@@ -21,12 +21,12 @@ esphome:
       - lambda: |-
           auto &p = *id(np);
           p.usually("player", std::string("${player}")); p.usually("home-assistant", std::string("${home_assistant}")); p.usually("updates", std::string("${updates}"));
-          p.usually("face", std::string("large")); p.usually("over-face", std::string("corner")); p.usually("clock-color", std::string("from the cover"));
+          p.usually("over-layout", std::string("original")); p.usually("layout", std::string("original")); p.usually("face", std::string("large")); p.usually("over-face", std::string("corner")); p.usually("clock-color", std::string("from the cover"));
           p.usually("idle", std::string("clock")); p.usually("paused", std::string("cover with clock")); p.usually("night", std::string("off")); p.usually("night-does", std::string("dim")); p.usually("fit", std::string("crop"));
           p.usually("source", std::string("Home Assistant"));
           p.recall();
           const auto s = [&](select::Select *e, const char *name) { const auto at = e->index_of(p.kept_text(name)); e->publish_state(at.has_value() ? *at : 0); };  // the first option is the usual one
-          s(id(face), "face"); s(id(over_face), "over-face"); s(id(clock_backdrop), "clock-backdrop"); s(id(clock_color), "clock-color"); s(id(idle), "idle"); s(id(paused), "paused"); s(id(night), "night"); s(id(night_does), "night-does"); s(id(fit), "fit"); s(id(source), "source");
+          s(id(cover_layout), "over-layout"); s(id(clock_layout), "layout"); s(id(face), "face"); s(id(over_face), "over-face"); s(id(clock_backdrop), "clock-backdrop"); s(id(clock_color), "clock-color"); s(id(idle), "idle"); s(id(paused), "paused"); s(id(night), "night"); s(id(night_does), "night-does"); s(id(fit), "fit"); s(id(source), "source");
           const auto n = [&](number::Number *e, const char *name) { e->publish_state(p.kept(name)); };
           n(id(least_brightness), "least-brightness"); n(id(night_brightness), "night-brightness"); n(id(night_light), "night-light"); n(id(saturation), "saturation"); n(id(fade), "fade"); n(id(pushed_for), "pushed-for");
           const auto w = [&](switch_::Switch *e, const char *name) { e->publish_state(p.kept(name) > 0); };
@@ -122,8 +122,10 @@ select:
   - { platform: template, id: source, name: Source, icon: mdi:music-box-multiple, options: [Home Assistant, Spotify, both], optimistic: true, on_value: { lambda: 'id(np).source(x);' } } # both: Spotify when it plays, else Home Assistant's player
   - { platform: template, id: idle, name: When nothing plays, icon: mdi:sleep, options: [clock, picture, last cover, dark], optimistic: true, on_value: { lambda: 'id(np).keep("idle", x); id(np).changed();' } }
   - { platform: template, id: paused, name: When paused, icon: mdi:pause-circle-outline, options: [cover with clock, cover, dim cover, clock], optimistic: true, on_value: { lambda: 'id(np).keep("paused", x); id(np).changed();' } }
-  - { platform: template, id: face, name: Clock face, icon: mdi:clock-digital, options: [large, stacked, ring, analog, plain analog, corner, bar], optimistic: true, on_value: { lambda: 'id(np).keep("face", x); id(np).changed();' } }
-  - { platform: template, id: over_face, name: Clock face over the cover, icon: mdi:clock-outline, options: [corner, bar, large, stacked, ring, analog, plain analog], optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("over-face", x); id(np).changed();' } }
+  - { platform: template, id: face, name: Clock face, icon: mdi:clock-digital, options: [large, stacked, ring, analog, plain analog, corner, bar, prism, sunset, disco, calendar, split, miami, arcade, vinyl, skyline, orbit, cassette, equalizer, lunar, daylight], optimistic: true, on_value: { lambda: 'id(np).keep("face", x); id(np).changed();' } }
+  - { platform: template, id: over_face, name: Clock face over the cover, icon: mdi:clock-outline, options: [corner, bar, large, stacked, ring, analog, plain analog, prism, sunset, disco, calendar, split, miami, arcade, vinyl, skyline, orbit, cassette, equalizer, lunar, daylight], optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("over-face", x); id(np).changed();' } }
+  - { platform: template, id: clock_layout, name: Clock layout, icon: mdi:view-dashboard, options: [original, large, stacked, bar, with date], optimistic: true, on_value: { lambda: 'id(np).keep("layout", x); id(np).changed();' } }
+  - { platform: template, id: cover_layout, name: Clock layout over the cover, icon: mdi:view-dashboard, options: [original, large, stacked, bar, with date], optimistic: true, on_value: { lambda: 'id(np).keep("over-layout", x); id(np).changed();' } }
   - { platform: template, id: clock_backdrop, name: Clock backdrop, icon: mdi:texture-box, options: [plate, dark plate, outline, shadow, none], optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("clock-backdrop", x); id(np).changed();' } } # behind or around the clock when it is over a cover
   - { platform: template, id: clock_color, name: Clock color, icon: mdi:palette, options: [from the cover, white, warm white, red, orange, yellow, green, blue, purple], optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("clock-color", x); id(np).changed();' } }
   - { platform: template, id: fit, name: Cover fit, icon: mdi:crop, options: [crop, fit, stretch], optimistic: true, entity_category: config, on_value: { lambda: 'id(np).keep("fit", x); id(np).fetch_again();' } }
@@ -163,13 +165,17 @@ event: # every key of the panel, for automations (blueprints/panel-keys.yaml). A
   - { platform: template, id: key, name: Key, icon: mdi:gesture-tap-button, event_types: [play_pause, next, previous, show, sleep, brighter, darker, volume_up, volume_down] }
 
 script: # what the keys ask of the player, while Keys control the player is on and a player is chosen. Home Assistant has to allow the panel to perform actions (docs/HOME-ASSISTANT.md)
-  - { id: do_play_pause, mode: queued, then: [{ if: { condition: { lambda: 'return id(np).may_tell_player();' }, then: [{ homeassistant.action: { action: media_player.media_play_pause, data: { entity_id: !lambda 'return id(np).kept_text("player");' } } }] } }] }
-  - { id: do_next_track, mode: queued, then: [{ if: { condition: { lambda: 'return id(np).may_tell_player();' }, then: [{ homeassistant.action: { action: media_player.media_next_track, data: { entity_id: !lambda 'return id(np).kept_text("player");' } } }] } }] }
-  - { id: do_previous_track, mode: queued, then: [{ if: { condition: { lambda: 'return id(np).may_tell_player();' }, then: [{ homeassistant.action: { action: media_player.media_previous_track, data: { entity_id: !lambda 'return id(np).kept_text("player");' } } }] } }] }
-  - { id: do_louder, mode: queued, then: [{ if: { condition: { lambda: 'return id(np).may_tell_player();' }, then: [{ homeassistant.action: { action: media_player.volume_up, data: { entity_id: !lambda 'return id(np).kept_text("player");' } } }] } }] }
-  - { id: do_quieter, mode: queued, then: [{ if: { condition: { lambda: 'return id(np).may_tell_player();' }, then: [{ homeassistant.action: { action: media_player.volume_down, data: { entity_id: !lambda 'return id(np).kept_text("player");' } } }] } }] }
+  - { id: do_play_pause, mode: queued, then: [{ if: { condition: { lambda: 'return id(np).may_tell_player();' }, then: [{ homeassistant.action: { action: media_player.media_play_pause, data: { entity_id: !lambda 'return std::string(id(np).shown_player());' } } }] } }] }
+  - { id: do_next_track, mode: queued, then: [{ if: { condition: { lambda: 'return id(np).may_tell_player();' }, then: [{ homeassistant.action: { action: media_player.media_next_track, data: { entity_id: !lambda 'return std::string(id(np).shown_player());' } } }] } }] }
+  - { id: do_previous_track, mode: queued, then: [{ if: { condition: { lambda: 'return id(np).may_tell_player();' }, then: [{ homeassistant.action: { action: media_player.media_previous_track, data: { entity_id: !lambda 'return std::string(id(np).shown_player());' } } }] } }] }
+  - { id: do_louder, mode: queued, then: [{ if: { condition: { lambda: 'return id(np).may_tell_player();' }, then: [{ homeassistant.action: { action: media_player.volume_up, data: { entity_id: !lambda 'return std::string(id(np).shown_player());' } } }] } }] }
+  - { id: do_quieter, mode: queued, then: [{ if: { condition: { lambda: 'return id(np).may_tell_player();' }, then: [{ homeassistant.action: { action: media_player.volume_down, data: { entity_id: !lambda 'return std::string(id(np).shown_player());' } } }] } }] }
 
 sensor:
+  - { platform: template, name: Track progress, icon: mdi:progress-clock, unit_of_measurement: '%', accuracy_decimals: 1, update_interval: 2s, lambda: 'return id(np).track_progress();', filters: [{ delta: 0.1 }] }
+  - { platform: template, name: Track duration, icon: mdi:timer-outline, unit_of_measurement: s, accuracy_decimals: 0, update_interval: 2s, lambda: 'return atof(id(np).now().value[artpanel::DURATION].c_str());', filters: [{ delta: 0.1 }] }
+  - { platform: homeassistant, id: solar_elevation, entity_id: sun.sun, attribute: elevation, internal: true, on_value: { lambda: 'id(np).sunElevation = x; id(np).changed();' } }
+  - { platform: homeassistant, id: solar_azimuth, entity_id: sun.sun, attribute: azimuth, internal: true, on_value: { lambda: 'id(np).sunAzimuth = x; id(np).changed();' } }
   - { platform: template, name: Room light, icon: mdi:brightness-5, unit_of_measurement: '%', state_class: measurement, accuracy_decimals: 1, update_interval: 5s, lambda: 'return id(np).room_light();' }
   - { platform: template, name: Pictures per second, unit_of_measurement: fps, state_class: measurement, accuracy_decimals: 0, entity_category: diagnostic, update_interval: 30s, lambda: 'return id(np).fps();' }
   - { platform: template, name: Memory free, icon: mdi:memory, unit_of_measurement: B, state_class: measurement, accuracy_decimals: 0, entity_category: diagnostic, update_interval: 30s, lambda: 'return id(np).free_memory();' }
@@ -178,6 +184,11 @@ sensor:
   - { platform: template, name: Restarts after standing still, icon: mdi:snowflake-alert, state_class: total_increasing, accuracy_decimals: 0, entity_category: diagnostic, disabled_by_default: true, update_interval: 60s, lambda: 'return id(np).freezes();' }
   - { platform: wifi_signal, name: Wi-Fi signal, entity_category: diagnostic, update_interval: 60s }
 text_sensor:
+  - { platform: template, name: Playback state, update_interval: 2s, lambda: 'return id(np).now().value[artpanel::STATE];', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
+  - { platform: template, name: Track album, update_interval: 2s, lambda: 'return id(np).now().value[artpanel::ALBUM];', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
+  - { platform: template, name: Track artist, update_interval: 2s, lambda: 'return id(np).now().value[artpanel::ARTIST];', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
+  - { platform: template, name: Track title, update_interval: 2s, lambda: 'return id(np).now().value[artpanel::TITLE];', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
+  - { platform: homeassistant, id: moon_phase, entity_id: sensor.moon_phase, internal: true, on_value: { lambda: 'id(np).lunarPhase = artpanel::moonPhase(x.c_str()); id(np).changed();' } }
   - { platform: template, name: Now playing, icon: mdi:music, update_interval: 2s, lambda: 'return id(np).now_playing();', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
   - { platform: template, name: Spotify, icon: mdi:spotify, entity_category: diagnostic, update_interval: 5s, lambda: 'return id(np).spotify_status();', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] } # never the token
   - { platform: template, name: Last picture, icon: mdi:image-check, entity_category: diagnostic, update_interval: 2s, lambda: 'return id(np).last_picture();', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }

@@ -1,7 +1,7 @@
 # A release of the firmware on GitHub, made by a rise of "version" in package.json and by nothing else.
 #
 # Every push to main that changes package.json reads the version. If a release v<version> exists, nothing happens. If none exists, the
-# firmware is built, the tests run, and the tag v<version> and the release with its four files are made on that commit with gh. The build
+# firmware is built, the tests run, and the tag v<version> and the release with its firmware and dashboard card are made on that commit with gh. The build
 # gets GitHub's address of the newest release as the panels' Update address, so a panel installed from it is offered every later release
 # (docs/UPDATES.md): https://github.com/<owner>/<repository>/releases/latest/download/now-playing-cosmic-unicorn.json
 #
@@ -92,5 +92,5 @@ jobs:
         run: |
           dir="build/release-$VERSION"
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Now Playing $VERSION" --notes-file "$dir/notes.md" --latest \
-            "$dir/now-playing-cosmic-unicorn.uf2" "$dir/now-playing-cosmic-unicorn.bin.gz" "$dir/now-playing-cosmic-unicorn.bin.gz.md5" "$dir/now-playing-cosmic-unicorn.json"
+            "$dir/now-playing-cosmic-unicorn.uf2" "$dir/now-playing-cosmic-unicorn.bin.gz" "$dir/now-playing-cosmic-unicorn.bin.gz.md5" "$dir/now-playing-cosmic-unicorn.json" "$dir/now-playing-clock.js"
           echo "Now Playing $VERSION is out: panels that look at GitHub are offered it within six hours." >> "$GITHUB_STEP_SUMMARY"

@@ -4,7 +4,7 @@
 
 Releases are made by a workflow when the version in `package.json` rises on `main`, and by nothing else: on GitHub by
 `.github/workflows/release.yml` (https://github.com/PhantomOffKanagawa/now-playing/releases), on Forgejo by `.forgejo/workflows/release.yml`
-(https://git.spooo.ky/PhantomOffKanagawa/now-playing/releases). Each release has four files:
+(https://git.spooo.ky/PhantomOffKanagawa/now-playing/releases). Each release has four firmware files. Starting with 0.4.0, GitHub releases also include the optional [Clock Studio card](../dashboard/README.md), `now-playing-clock.js`. Install or update the card separately from the panel.
 
 | File | For |
 |---|---|
@@ -50,7 +50,7 @@ looks every six hours, and Home Assistant shows the entity "Update" with an Inst
 
 1. Raise the version in `package.json` (`npm version patch --no-git-tag-version`) and push to `main`.
 2. The workflow sees a version without a release, builds the firmware (`npm run release`), runs the tests, makes the tag `v<version>` on that
-   commit and the release with the four files: with `gh` on GitHub, through the API with the job's token on Forgejo. A version that is released
+   commit and the release with its files: with `gh` on GitHub, through the API with the job's token on Forgejo. A version that is released
    already does nothing; a version lower than the newest stops with an error.
 3. Nothing else makes releases: there are no tags by hand.
 

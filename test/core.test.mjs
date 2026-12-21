@@ -43,6 +43,17 @@ for (const [name, check] of [
   const r = spawnSync(program, [check, join(root, 'test/fixtures')], { encoding: 'utf8' }); if (r.stdout.trim()) t.diagnostic(r.stdout.trim()); assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
+it('media keys send a single displayed player ID even when several players are configured', () => {
+  const actions = [...yaml.matchAll(/action: media_player\.(\w+), data: \{ entity_id: !lambda '([^']+)'/g)];
+  assert.deepEqual(actions.map(m => m[1]).sort(), [
+    'media_next_track', 'media_play_pause', 'media_previous_track', 'volume_down', 'volume_up',
+  ]);
+  for (const [, action, target] of actions) {
+    assert.match(target, /id\(np\)\.shown_player\(\)/, action);
+    assert.doesNotMatch(target, /kept_text\("player"\)/, action);
+  }
+});
+
 it('every setting that the firmware or panel.yaml asks for by name exists', () => {
   const names = new Set([...read('settings.h').match(/SETTINGS\[\] = \{([^]*?)\n\};/)[1].matchAll(/\{"([a-z0-9-]+)"/g)].map(m => m[1])); assert.ok(names.size > 25);
   const asked = [];

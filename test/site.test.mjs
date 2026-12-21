@@ -21,7 +21,11 @@ it('the site builds for its address: a welcome page, the install page, the callb
     const r = build({ address: 'https://example.com/np/' }, dir), index = readFileSync(join(dir, 'install/index.html'), 'utf8'), cb = readFileSync(join(dir, 'callback/index.html'), 'utf8'), home = readFileSync(join(dir, 'index.html'), 'utf8');
     assert.ok(!/\{\{[\w:.-]+\}\}/.test(index + cb + home), 'a placeholder was left');
     assert.ok(home.includes('href="install/"') && home.includes('href="install/#spotify"') && home.includes('href="https://git.spooo.ky/PhantomOffKanagawa/now-playing"') && home.match(/<figure/g).length === 4 && home.includes('pictures/cover-title.png'), 'the welcome page: the way to the install page and its Spotify step, the source, four pictures');
-    assert.ok(home.includes('<title>Now Playing: the cover of what plays') && !home.includes('<script type="module"') && !home.includes('id="connect"'), 'the welcome page is words and pictures only; the USB connection is on the install page');
+    assert.ok(home.includes('<title>Now Playing: the cover of what plays') && home.includes('src="clocks.js?v=') && !home.includes('src="app.js') && !home.includes('id="connect"'), 'the welcome page previews clocks and leaves USB to the install page');
+    assert.ok(home.includes('download="now-playing-clock.js"') && home.includes('id="clock-demo"'));
+    const card = readFileSync(join(dir, 'now-playing-clock.js'), 'utf8');
+    assert.ok(card.includes("customElements.define('now-playing-clock'") && !card.includes('__WASM__'));
+    assert.ok(WebAssembly.validate(Buffer.from(/atob\('([^']+)'\)/.exec(card)[1], 'base64')));
     assert.ok(!/\{(version|file|releases|repository|callback|page)\}/.test(index.replace(/<script>globalThis\.NP_TEXT=.*?<\/script>/s, '')), 'a text placeholder was left');
     assert.ok(index.includes('<code id="redirect">https://example.com/np/callback/</code>'), 'the redirect URI to register');
     assert.ok(index.includes(`href="${LATEST}${FILE}.uf2"`) && index.includes(`${FILE}.uf2 (`), 'the download of the newest release, with its name and version');

@@ -159,6 +159,19 @@
         }
       }
     },
+    "/api/frame.png": {
+      "get": {
+        "summary": "What the LEDs show now, as a PNG of 32 by 32",
+        "responses": {
+          "200": {
+            "description": "The picture",
+            "content": {
+              "image/png": {}
+            }
+          }
+        }
+      }
+    },
     "/api/frame.bmp": {
       "get": {
         "summary": "What the LEDs show now, as a BMP of 32 by 32",

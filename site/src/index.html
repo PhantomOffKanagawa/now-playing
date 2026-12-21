@@ -41,8 +41,27 @@
     </ul>
   </section>
 
-  <section class="ov" id="needs">
+  <section class="ov" id="clocks">
     <p class="ov-n" aria-hidden="true">02</p>
+    <h2>{{t:studio.title}}</h2>
+    <div class="clock-sampler" id="clock-demo" hidden>
+      <canvas width="384" height="384" role="img" aria-label="{{ta:studio.preview}}"></canvas>
+      <div class="clock-controls">
+        <label for="preview-face">{{t:studio.face}}</label>
+        <div><button type="button" value="-1" aria-label="{{ta:studio.prev}}">‹</button>
+          <select id="preview-face"></select><button type="button" value="1" aria-label="{{ta:studio.next}}">›</button></div>
+        <label for="preview-layout">{{t:studio.layout}}</label>
+        <select id="preview-layout"></select>
+        <p>{{t:studio.note}}</p>
+      </div>
+    </div>
+    <p class="aside">{{t:studio.description}}</p>
+    <p class="cta"><a class="pill primary" href="now-playing-clock.js" download="now-playing-clock.js">{{t:studio.download}}</a>
+      <a class="pill" href="{{repository}}/tree/main/dashboard">{{t:studio.guide}}</a></p>
+  </section>
+
+  <section class="ov" id="needs">
+    <p class="ov-n" aria-hidden="true">03</p>
     <h2>{{t:needs.title}}</h2>
     <ul class="need">
       <li><h3>{{t:needs.unicorn.name}}</h3><p>{{t:needs.unicorn.text}}</p></li>
@@ -52,7 +71,7 @@
   </section>
 
   <section class="ov" id="how">
-    <p class="ov-n" aria-hidden="true">03</p>
+    <p class="ov-n" aria-hidden="true">04</p>
     <h2>{{t:how.title}}</h2>
     <ol class="how">
       <li><p>{{t:how.download}}</p></li>
@@ -70,6 +89,7 @@
     <p class="quiet">{{t:foot.trademark}}</p>
   </footer>
 </main>
+<script type="module" src="clocks.js"></script>
 {{tail}}
 </body>
 </html>

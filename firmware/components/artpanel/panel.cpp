@@ -119,10 +119,12 @@ void Panel::turn() {
   }
   if (noteUntil_ && (int32_t) (noteUntil_ - began) > 0) { Screen::shade(out, 0, 9, W, 14, .15f); static const uint8_t WHITE[3] = {255, 255, 255}; Screen::centered(out, note_[0], note_[1][0] ? 10 : 13, WHITE); if (note_[1][0]) Screen::centered(out, note_[1], 17, WHITE); }
   if (left > 0) { Screen::dim(out, .15f); for (int i = 0; i < W * H; i++) out[i * 3] = (uint8_t) (out[i * 3] / 2 + 60); static const uint8_t WHITE[3] = {255, 255, 255}; char s[12]; snprintf(s, sizeof s, "%d", left); Screen::centered(out, "ERASE", 4, WHITE); Screen::centered(out, s, 16, WHITE); }
-  memcpy(shown_, out, BYTES);
   // How bright: as set, except for a screen a key asked for, which shows on a dark panel too.
   const float set = level_; float light = set;
   if (left > 0) light = fmaxf(set, .5f); else if (screen && (set > 0 || show_.byKey)) light = show_.words() ? show_.light(began) : fmaxf(set, .5f);
+  // The local snapshot must never include a setup password, a QR code or the scrolling setup hint.
+  if (light <= 0 || screen || scene.noWifi) memset(shown_, 0, BYTES);
+  else memcpy(shown_, out, BYTES);
   if (light <= 0) { if (!off) board::dark(); off = true; board::wait(30); return; }
   off = false; board::brightness(light); board::show(out);
   { const float seen = board::light(), had = glow_; glow_ = seen < 0 ? -1 : had < 0 ? seen : had + (seen - had) * .02f; }

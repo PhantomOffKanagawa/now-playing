@@ -137,3 +137,15 @@ footer{margin-top:72px;padding-top:28px;border-top:1px solid var(--line);color:v
 .aside{margin-top:18px;color:var(--soft);max-width:44em;font-size:15px}
 @media (max-width:760px){.strip{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:560px){.ov{grid-template-columns:1fr}.ov h2,.ov>:not(.ov-n){grid-column:1}.ov-n{line-height:1.6;margin-bottom:4px}.welcome .bar nav{display:flex}}
+
+/* Clock Studio sampler */
+.clock-sampler{display:grid;grid-template-columns:minmax(176px,280px) minmax(224px,1fr);gap:clamp(18px,4vw,44px);align-items:center;max-width:44em}
+.clock-sampler canvas{width:100%;height:auto;border:7px solid #142126;border-radius:14px;background:#06090c}
+.clock-controls{display:grid;gap:8px}
+.clock-controls>div{display:grid;grid-template-columns:44px 1fr 44px;gap:6px}
+.clock-controls label{font:600 14px var(--sans);color:var(--ink)}
+.clock-controls button,.clock-controls select{height:44px;color:var(--text);background:#0d1a1d;border-radius:8px;border:1px solid var(--line);padding:0 10px;font:500 16px var(--sans);cursor:pointer}
+.clock-controls button{font-size:24px;color:var(--accent)}
+.clock-controls button:hover,.clock-controls select:hover{border-color:var(--accent)}
+.clock-controls p{color:var(--soft);font-size:14px}
+@media(max-width:640px){.clock-sampler{grid-template-columns:1fr}.clock-sampler canvas{max-width:224px;justify-self:center}}

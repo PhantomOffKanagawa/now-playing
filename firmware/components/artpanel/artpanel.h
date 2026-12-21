@@ -44,6 +44,8 @@ class ArtPanel : public Component, public Panel {
   /** Whether the keys may act on the player: allowed, a player chosen, and Home Assistant connected. */
   bool may_tell_player() const;
   /** What a setting changed: the scene is decided again at once. */
+  float sunElevation = NAN, sunAzimuth = NAN;
+  int lunarPhase = -1;
   void changed() { decideAt_ = 0; }
   /** The light entity: on or off and how bright, 0..1. */
   void light(bool on, float brightness);
@@ -70,6 +72,10 @@ class ArtPanel : public Component, public Panel {
   /** Where what plays comes from now: Home Assistant's player or Spotify (the setting "source": Home Assistant, Spotify, or both). */
   bool using_spotify() const;
   const Media &now() const;
+  float track_progress() const {
+    const float p = now().progress(epoch(), millis());
+    return now().active() && p >= 0 ? 100 * p : NAN;
+  }
   /** Home Assistant's player that is shown, among those followed (sources.cpp), and its entity ID. */
   int shown_slot() const; const char *shown_player() const; const Media &ha_media() const { return media_[shown_slot()]; }
   // ---- Spotify (spotify.cpp), for panel.yaml and the panel's page

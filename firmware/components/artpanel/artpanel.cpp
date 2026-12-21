@@ -111,8 +111,11 @@ void ArtPanel::decide_scene() {
   const float room = room_light(), dusk = kept("night-light");
   static bool darkRoom = false; if (!std::isnan(room)) darkRoom = darkRoom ? room < dusk + 3 : room < dusk;
   night_ = (byClock && t.valid && atNight(t.hour * 60 + t.minute, (int) kept("night-from"), (int) kept("night-to"))) || (byLight && !std::isnan(room) && darkRoom); s.night = night_;
-  scene.progress = kept("progress") > 0 ? media.progress(epoch, millis()) : -1;
+  scene.progressEnabled = kept("progress") > 0;
+  scene.progress = scene.progressEnabled ? media.progress(epoch, millis()) : -1;
   decide(s, scene);
+  t.elevation = sunElevation; t.azimuth = sunAzimuth; t.phase = lunarPhase;
+  scene.layout = layoutOf(kept_text(scene.clockOver ? "over-layout" : "layout").c_str());
   scene.face = faceOf(kept_text("face").c_str(), Face::LARGE); scene.overFace = faceOf(kept_text("over-face").c_str(), Face::CORNER); scene.backdrop = backdropOf(kept_text("clock-backdrop").c_str());
   scene.hours24 = kept("hours24") > 0; scene.fade = (uint16_t) kept("fade");
   static const struct { const char *name; uint8_t c[3]; } COLORS[] = {{"white", {255, 255, 255}}, {"warm white", {255, 196, 140}}, {"red", {255, 40, 30}}, {"orange", {255, 130, 20}}, {"yellow", {255, 220, 40}}, {"green", {60, 230, 90}}, {"blue", {60, 120, 255}}, {"purple", {190, 80, 255}}};
@@ -200,7 +203,7 @@ bool ArtPanel::spotify_busy() const { return spotify_ && spotify_->busy(); }
 void ArtPanel::spotify_release() { if (spotify_) spotify_->release(); }
 long ArtPanel::epoch() const { if (!clock_) return 0; const ESPTime t = clock_->now(); return t.is_valid() ? (long) t.timestamp : 0; }
 
-bool ArtPanel::may_tell_player() const { return !using_spotify() && kept("keys-control") > 0 && !kept_text("player").empty() && api::global_api_server != nullptr && api::global_api_server->is_connected(); }
+bool ArtPanel::may_tell_player() const { return !using_spotify() && kept("keys-control") > 0 && shown_player()[0] != 0 && api::global_api_server != nullptr && api::global_api_server->is_connected(); }
 
 std::string ArtPanel::now_playing() const {
   const std::string &t = now().value[TITLE], &a = now().value[ARTIST];

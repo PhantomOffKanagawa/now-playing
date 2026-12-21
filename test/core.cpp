@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include "decode.h"
+#include "snapshot.h"
 #include "media.h"
 #include "board.h"
 #include "panel.h"
@@ -127,6 +128,14 @@ static void decoding() {
     CHECK(d.memory < 64 * 1024); }
   { Frames f; Look l; l.frames = 1; const Decoded d = decodeFile("three.gif", f, l); CHECK(d.ok && f.rgb.size() == 1); }  // a cover takes the first frame only
   { Frames f; const Decoded d = decodeFile("interlaced.gif", f); CHECK(d.ok); if (d.ok) { CHECK(px(f.rgb[0], 4, 16)[0] > 200); CHECK(px(f.rgb[0], 27, 16)[0] < 40); } }
+  // The panel's camera endpoint must round-trip the LED grid without moving rows or swapping colors.
+  {
+    uint8_t rgb[BYTES] = {}; rgb[0] = 255; rgb[BYTES-1] = 255;
+    Frames f; Bytes b; b.data.resize(SNAPSHOT_SIZE); snapshotPng(b.data.data(),rgb);
+    uint8_t mem[8192]; Window w(mem, sizeof mem, &b, SNAPSHOT_SIZE);
+    const Decoded d = decodePicture(w, Look(), keep, &f);
+    CHECK(d.ok && f.rgb.size() == 1 && !memcmp(f.rgb[0].data(),rgb,BYTES));
+  }
   { Frames f; Bytes b; b.data.assign(100, 0x42); uint8_t m[4096]; Window w(m, sizeof m, &b, 100); const Decoded d = decodePicture(w, Look(), keep, &f); CHECK(!d.ok && d.kind == Kind::UNKNOWN); }
   // Truncated: half a JPEG fails or decodes, but never hangs or reads past the end.
   { Frames f; Bytes b; b.data = file("cover-300.jpg"); b.data.resize(b.data.size() / 2); uint8_t m[8192]; Window w(m, sizeof m, &b, (long) b.data.size()); decodePicture(w, Look(), keep, &f); CHECK(true); }
@@ -221,6 +230,7 @@ static void offline() {
   CHECK(backdropOf("dark plate") == Backdrop::DARK_PLATE && backdropOf("outline") == Backdrop::OUTLINE && backdropOf("") == Backdrop::PLATE && !strcmp(backdropName(Backdrop::SHADOW), "shadow"));
   uint8_t grey[BYTES]; memset(grey, 90, BYTES); static Screen faces; a.fade = 0; a.time.minute = 41; a.time.second = 30; a.time.weekday = 3; a.time.day = 24;
   for (int f = 0; f < (int) Face::COUNT; f++) {
+    CHECK(faceOf(faceName((Face) f), Face::COUNT) == (Face) f);
     uint8_t out[BYTES]; a.base = Base::CLOCK; a.clockOver = false; a.face = (Face) f; faces.render(a, 1000, out);
     bool lit = false; for (int i = 0; i < BYTES; i++) lit |= out[i] > 120; CHECK(lit);
     for (int b = 0; b < (int) Backdrop::COUNT; b++) {
@@ -230,10 +240,63 @@ static void offline() {
     }
   }
 
+  CHECK(moonPhase("unavailable") == -1 && moonPhase("waxing_gibbous") == 3);
+  Scene sky; sky.time = {true, 22, 10, 1, 3, 21, 12}; sky.fade = 0;
+  sky.face = Face::LUNAR;
+  uint8_t phases[8][BYTES];
+  for (int p = 0; p < 8; ++p) {
+    sky.time.phase = p;
+    faces.render(sky, 3000, phases[p]);
+    for (int j = 0; j < p; ++j) CHECK(memcmp(phases[j], phases[p], BYTES) != 0);
+  }
+  sky.face = Face::DAYLIGHT;
+  for (int p = 0; p < 4; ++p) {
+    sky.time.elevation = p == 0 ? -15 : p == 1 ? 0 : 30;
+    sky.time.azimuth = p == 3 ? 230 : 110;
+    faces.render(sky, 3000, phases[p]);
+    for (int j = 0; j < p; ++j) CHECK(memcmp(phases[j], phases[p], BYTES) != 0);
+  }
+  CHECK(layoutOf("unknown") == ClockLayout::ORIGINAL);
+  for (int f = 0; f < (int) Face::COUNT; f++) {
+    Scene sample;
+    sample.face = sample.overFace = (Face) f;
+    sample.time = {true, 21, 58, 59, 3, 31, 12};
+    sample.fade = 0;
+    uint8_t previous[BYTES] = {}, frame[BYTES];
+    for (const char *name : {"original", "large", "stacked", "bar", "with date"}) {
+      sample.layout = layoutOf(name);
+      faces.render(sample, 3000, frame);
+      CHECK(memcmp(frame, previous, BYTES) != 0);
+      memcpy(previous, frame, BYTES);
+      sample.hours24 = false;
+      faces.render(sample, 3000, frame);
+      if (sample.layout != ClockLayout::ORIGINAL || (sample.face != Face::VINYL && sample.face != Face::PLAIN && sample.face != Face::ANALOG)) CHECK(memcmp(frame, previous, BYTES) != 0);
+      sample.hours24 = true;
+      if (sample.layout == ClockLayout::WITH_DATE) {
+        sample.time.day = 1;
+        faces.render(sample, 3000, frame);
+        CHECK(memcmp(frame, previous, BYTES) != 0);
+        sample.time.day = 31;
+      }
+      if (sample.layout == ClockLayout::BAR || (sample.face == Face::BAR && sample.layout == ClockLayout::ORIGINAL)) {
+        sample.base = Base::COVER; sample.clockOver = true;
+        faces.render(sample, 3000, frame);
+        CHECK(!memcmp(frame, grey, 23 * W * 3));
+        sample.progressEnabled = true;
+        faces.render(sample, 3000, previous);
+        CHECK(!memcmp(previous + 22*W*3, frame + 23*W*3, 9*W*3));
+        CHECK(!memcmp(previous + 31*W*3, grey, W*3));
+        sample.progressEnabled = false;
+        sample.base = Base::CLOCK; sample.clockOver = false;
+      }
+    }
+  }
+
   board::format(); static Host f; f.hotspot("Now Playing", ""); f.start(); f.recall(); host::begin(); f.level(1);
   const auto frames = [&](Net net, int n) { for (int i = 0; i < n; i++) { f.work(net); host::turn(); host::now += 20; } };
   frames(OPEN_LOST, 30); CHECK(!strcmp(f.hotspot_now(), "open"));
   uint8_t fresh[BYTES]; memcpy(fresh, host::picture, BYTES);
+  const uint8_t blank[BYTES] = {}; CHECK(!memcmp(f.shown(), blank, BYTES));  // setup stays on the LEDs only
   // The password screen, with the name on two lines: NOW PLAYING is 44 LEDs wide.
   uint8_t pass[BYTES]; char one[32], two[32]; passLines(Font::get().table(), W, "ABCD-EFGH", one, two);
   CHECK(passwordScreen(pass, W, H, Font::get().table(), "NOW PLAYING", one, two)); CHECK(!passwordScreen(pass, W, H, Font::get().table(), "AVERYLONGNAMEWITHOUTSPACES", one, two));

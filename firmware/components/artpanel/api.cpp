@@ -8,6 +8,7 @@
 #include "fetch.h"
 #include "spotify_link.h"
 #include "openapi.h"
+#include "snapshot.h"
 #include "usb.h"
 #include "esphome/components/web_server_base/web_server_base.h"
 #include "esphome/core/application.h"
@@ -84,7 +85,8 @@ class Api : public AsyncWebHandler {
     if (url == "/image") return request->send(200, "text/html", PAGE);
     if (url == "/api/openapi.json") return request->send(200, "application/json", OPENAPI);
     if (url == "/api/state") { const std::string &s = states[stateNow]; return request->send(200, "application/json", s.c_str()); }
-    if (url == "/api/frame.bmp") return frame(request);
+    if (url == "/api/frame.bmp") return frame(request, false);
+    if (url == "/api/frame.png") return frame(request, true);
     if (!post) return reply(request, 405, "Use POST");
     if (url == "/api/image") {
       if (request->_tempObject) { request->_tempObject = nullptr; return reply(request, 503, "Busy with another picture: try again in a moment"); }
@@ -111,18 +113,24 @@ class Api : public AsyncWebHandler {
 
  private:
   /** The LEDs as a BMP of 32x32, bottom row first as BMP wants it. */
-  static void frame(AsyncWebServerRequest *request);
+  static void frame(AsyncWebServerRequest *request, bool png);
 };
 
 }  // namespace
 
 static ArtPanel *panel;
-void Api::frame(AsyncWebServerRequest *request) {
-  static uint8_t bmp[54 + BYTES]; const uint8_t *rgb = panel->shown(); const uint32_t all = sizeof bmp;
+void Api::frame(AsyncWebServerRequest *request, bool png) {
+  static uint8_t bmp[SNAPSHOT_SIZE]; const uint8_t *rgb = panel->shown(); const uint32_t all = 54 + BYTES;
+  if (png) {
+    snapshotPng(bmp, rgb);
+    auto *response = request->beginResponse(200, "image/png", bmp, SNAPSHOT_SIZE);
+    response->addHeader("Cache-Control", "no-store");
+    return request->send(response);
+  }
   static const uint8_t HEAD[54] = {'B', 'M', 0, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, 40, 0, 0, 0, W, 0, 0, 0, H, 0, 0, 0, 1, 0, 24, 0};
   memcpy(bmp, HEAD, 54); memcpy(bmp + 2, &all, 4); const uint32_t data = BYTES; memcpy(bmp + 34, &data, 4);
   for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { const uint8_t *p = rgb + ((H - 1 - y) * W + x) * 3; uint8_t *q = bmp + 54 + (y * W + x) * 3; q[0] = p[2]; q[1] = p[1]; q[2] = p[0]; }
-  AsyncWebServerResponse *r = request->beginResponse(200, "image/bmp", bmp, sizeof bmp); r->addHeader("Cache-Control", "no-store"); request->send(r);
+  AsyncWebServerResponse *r = request->beginResponse(200, "image/bmp", bmp, all); r->addHeader("Cache-Control", "no-store"); request->send(r);
 }
 
 void ArtPanel::open_api() { panel = this; static Api api; web_server_base::global_web_server_base->add_handler_without_auth(&api); }

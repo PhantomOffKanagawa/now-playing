@@ -1,0 +1,43 @@
+# Clock Studio
+
+The Home Assistant card previews the 32×32 panel with the same C++ renderer as the firmware. Changes stay in the card until **Apply to panel**. Idle and Cover each have their own face and layout. Display settings such as 24-hour time apply to both. Cover uses an example sleeve and accent color.
+
+**Daylight** reads the elevation and azimuth attributes of `sun.sun`. When these values are missing, the card and firmware approximate the sky from local time. The moon travels a decorative arc opposite the sun. **Lunar** and the night sky use the eight phases of `sensor.moon_phase` from Home Assistant's Moon integration. A missing phase gives a decorative crescent.
+
+## Install the card
+
+1. Install Now Playing 0.4.0 or later and add the panel to Home Assistant via ESPHome. [Download now-playing-clock.js](https://github.com/PhantomOffKanagawa/now-playing/releases/latest/download/now-playing-clock.js).
+2. Copy `now-playing-clock.js` to Home Assistant's `www` directory. Under **Settings → Dashboards → Resources**, register `/local/now-playing-clock.js?v=0.4.0` as a JavaScript module. Enable Advanced mode in your profile if Resources is hidden. Change the version query when replacing a previous build and refresh the browser.
+3. Add a manual card. Replace the prefix below with the part between `select.` and `_clock_face` in the panel's entity ID.
+
+```yaml
+type: custom:now-playing-clock
+prefix: now_playing_example
+camera: camera.now_playing_panel
+grid_options:
+  columns: 12
+  rows: auto
+```
+
+The card expects the default ESPHome entity names, including Clock layout over the cover. Rebuild the card after changing the face list or renderer in the firmware.
+
+
+## Panel snapshot and playback
+
+Add the Generic Camera integration with `http://<panel-address>/api/frame.png` as the still image URL. Keep Local API enabled on the panel and set `camera` to the new entity ID. The card loads the snapshot through Home Assistant approximately every four seconds while visible. Tap the image to open the camera. The firmware sends a black frame for setup screens and when the LEDs are off. The snapshot represents pixel colors before global LED brightness is applied.
+
+Track title, artist, album, playback state, duration and progress come from the panel's ESPHome sensors. The sample cover below the snapshot previews unsaved changes. Brightness zero turns the panel off. Color saturation changes the cover preview and the cover fetched by the panel after Apply.
+
+The Classic tile groups the original large, stacked, bar and corner designs. Both tabs retain their own layout and gallery position. Arrows select adjacent faces, wrapping between Classic and Daylight.
+
+## Build and test
+
+The website and release use the checked-in `clock.wasm`. After changing the firmware renderer or `preview.cpp`, run `WASI_SDK_PATH=/path/to/wasi-sdk sh dashboard/build.sh` with WASI SDK 25 from the repository root. This refreshes the WebAssembly file and creates `build/now-playing-clock.js`.
+
+From the project root after building the card, run the browser checks with a local Chromium installation managed by Playwright.
+
+```sh
+npm install --prefix .tools/dashboard-test playwright-core@1.52.0
+.tools/dashboard-test/node_modules/.bin/playwright-core install chromium
+node dashboard/test.cjs
+```
