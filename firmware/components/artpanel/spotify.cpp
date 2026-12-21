@@ -1,6 +1,8 @@
 // SpotifyLink on the chip (spotify_link.h): the Arduino core's BearSSL client, checked against the roots in roots.h when "Check certificates"
 // is on and the clock is known. Connecting and the handshake take the first core for a moment (the LEDs go on, they are the second core's);
 // the answer is read in steps, as it arrives, into the JSON readers of spotify.h. No token is ever written to the log.
+#include <StackThunk.h>
+#include "tls_stack.h"
 #include "spotify_link.h"
 #include "artpanel.h"
 #include "board.h"
@@ -16,7 +18,7 @@ namespace esphome {
 namespace artpanel {
 static const char *const TAG = "spotify";
 /** Memory a connection takes (measured in the sister project Tidepool: 27.5 KB), and what has to stay free beside it. */
-static constexpr int TLS_NEEDS = 30 * 1024, MARGIN = 12 * 1024;
+static constexpr int TLS_NEEDS = 25 * 1024, MARGIN = 12 * 1024;  // BearSSL's stack is static (stack_thunk.cpp)
 
 bool SpotifyLink::signed_in() const { return !panel_->kept_text("spotify-token").empty() && !panel_->kept_text("spotify-client").empty(); }
 void SpotifyLink::said(const std::string &text, bool warn) { status_ = text; if (warn) ESP_LOGW(TAG, "%s", text.c_str()); else ESP_LOGI(TAG, "%s", text.c_str()); }
@@ -35,11 +37,20 @@ void SpotifyLink::close() {
 
 bool SpotifyLink::start(Job job) {
   const bool account = job == REFRESH; const char *host = account ? "accounts.spotify.com" : "api.spotify.com";
+  // The connection to the API is kept open from one poll to the next (HTTP keep-alive): its 25 KB stay in place instead of being taken and
+  // given back every 3 s, which left the heap in pieces, and the handshake is spared. The connection to the account server is closed after
+  // its answer, as the token is refreshed once an hour.
+  reused_ = !account && keptApi_ && client_ && client_->connected();
+  if (reused_) { before_ = least_ = (int) rp2040.getFreeHeap(); began_ = millis(); }
+  else {
+  close();
   before_ = least_ = (int) rp2040.getFreeHeap();
   if (before_ < TLS_NEEDS + MARGIN) { char why[96]; snprintf(why, sizeof why, "Waiting for memory: %d KB free, a connection needs %d KB", before_ / 1024, (TLS_NEEDS + MARGIN) / 1024); said(why); nextTry_ = millis() + 10000; return false; }
   const bool check = panel_->kept("check-certificates") > 0; const time_t now = (time_t) panel_->epoch();
   if (check && now < 1767225600) { said("Waiting for the clock, to check Spotify's certificates"); nextTry_ = millis() + 5000; return false; }
   client_ = new BearSSL::WiFiClientSecure; client_->setBufferSizes(16384, 1024);  // Spotify's servers do not shorten their records
+  BearSSL::Session *&session = account ? accountSession_ : apiSession_; if (!session) session = new BearSSL::Session;
+  client_->setSession(session);  // the last session with that host is taken up again: a shorter handshake
   if (check) { roots_ = new BearSSL::X509List(SPOTIFY_ROOTS); client_->setTrustAnchors(roots_); client_->setX509Time(now); } else client_->setInsecure();
   client_->setTimeout(8000); App.feed_wdt();
   began_ = millis();
@@ -50,6 +61,8 @@ bool SpotifyLink::start(Job job) {
   }
   const int heap = (int) rp2040.getFreeHeap(); if (heap < least_) least_ = heap;
   ESP_LOGD(TAG, "Connected to %s in %u ms; memory free %d KB before, %d KB now", host, (unsigned) (millis() - began_), before_ / 1024, heap / 1024);
+  keptApi_ = !account;
+  }
   const std::string client = panel_->kept_text("spotify-client");
   std::string request;
   if (account) {
@@ -70,7 +83,7 @@ bool SpotifyLink::start(Job job) {
     } else playback_ = new Playback;
     request = line + " HTTP/1.1\r\nHost: api.spotify.com\r\nAuthorization: Bearer " + access_ + "\r\nUser-Agent: now-playing/" ESPHOME_PROJECT_VERSION "\r\n";
     if (job == COMMAND) request += "Content-Length: 0\r\n";
-    request += "Connection: close\r\n\r\n";
+    request += "\r\n";  // and the connection stays open for the next poll
   }
   client_->write((const uint8_t *) request.data(), request.size());
   for (char &c : request) c = 0;  // what it held is a token
@@ -84,6 +97,7 @@ void SpotifyLink::step(bool asking) {
   if (!network::is_connected() || panel_->fetch_busy()) return;
   const uint32_t now = millis();
   if (!asking && media_.active()) media_.clear();  // Spotify is not the source any more: it shows nothing
+  if (!asking && !commands_ && client_) close();  // nothing to ask: the kept connection goes, for its memory
   if ((int32_t) (now - nextTry_) < 0) return;  // after no connection, too little memory or no clock: nothing at all until then
   if (!signed_in()) return;
   if (!asking && !commands_) return;
@@ -100,6 +114,7 @@ void SpotifyLink::head() {
   }
   if (!head_.done) { if (millis() - began_ > 15000 || (!client_->connected() && client_->available() <= 0)) finish(false); return; }
   left_ = head_.chunked ? -1 : head_.length; phase_ = BODY;
+  if (left_ == 0) finish(true);  // no body (204: nothing plays): over a kept connection nothing more would come to say so
   if (left_ == 0 || head_.status == 204) finish(true);
 }
 
@@ -123,7 +138,16 @@ void SpotifyLink::body() {
 void SpotifyLink::finish(bool complete) {
   const uint32_t now = millis(); const int status = complete ? head_.status : -1; const Job job = job_;
   Playback *playback = playback_; TokenAnswer *token = token_; playback_ = nullptr; token_ = nullptr;
-  close();
+  ESP_LOGD(TAG, "TLS stack used %u of %d bytes", (unsigned) stack_thunk_get_max_usage(), ARTPANEL_TLS_STACK);
+  if (reused_ && !complete) {  // the server had closed the kept connection in the meantime: once more, over a new one, right away
+    close(); delete playback; delete token; nextPoll_ = nextTry_ = now; reused_ = false;
+    if (job == COMMAND) commands_ |= sent_;
+    ESP_LOGD(TAG, "The kept connection was gone: connecting again");
+    return;
+  }
+  const bool soon = job == PLAYER && complete && playback && (status == 200) && playback->haveItem;  // playing or paused: the next poll is near
+  if (!soon || head_.closing || !client_ || !client_->connected()) close();
+  else phase_ = IDLE;  // the connection stays for the next poll, in a few seconds
   const int after = (int) rp2040.getFreeHeap();
   ESP_LOGD(TAG, "Answer %d in %u ms; memory free %d KB before, %d KB least, %d KB after", status, (unsigned) (now - began_), before_ / 1024, least_ / 1024, after / 1024);
   if (!told_ && status > 0) { told_ = true; ESP_LOGI(TAG, "First answer from Spotify in %u ms, with %d KB of memory free before, %d KB at the least, %d KB after", (unsigned) (now - began_), before_ / 1024, least_ / 1024, after / 1024); }

@@ -133,7 +133,8 @@ void ArtPanel::follow_cover() {
   if (!media.active() || !fetch_) return;
   const std::string address = coverAddress(home_assistant_base(), media.value[PICTURE]), key = sameCover(address);
   if (key == coverKey_) { coverStale_ = false; return; }  // the same cover as before the stop: it stays
-  coverKey_ = key;
+  if (key == coverFailed_ && (int32_t) (millis() - coverRetryAt_) < 0) return;  // failed for memory a moment ago: again after a while
+  coverKey_ = key; coverFailed_.clear();
   if (coverStale_) { coverStale_ = false; haveCover_ = false; decideAt_ = 0; }  // another cover than the last playing's: the clock stays until it arrives, instead of a crossfade from the old one
   if (address.empty()) {
     haveCover_ = false; decideAt_ = 0;
@@ -194,6 +195,7 @@ void ArtPanel::spotify_forget() { if (spotify_) spotify_->forget(); coverKey_.cl
 std::string ArtPanel::spotify_status() const { return spotify_ ? spotify_->status() : std::string("not started"); }
 bool ArtPanel::fetch_busy() const { return fetch_ && fetch_->busy(); }
 bool ArtPanel::spotify_busy() const { return spotify_ && spotify_->busy(); }
+void ArtPanel::spotify_release() { if (spotify_) spotify_->release(); }
 long ArtPanel::epoch() const { if (!clock_) return 0; const ESPTime t = clock_->now(); return t.is_valid() ? (long) t.timestamp : 0; }
 
 bool ArtPanel::may_tell_player() const { return !using_spotify() && kept("keys-control") > 0 && !kept_text("player").empty() && api::global_api_server != nullptr && api::global_api_server->is_connected(); }
@@ -262,7 +264,11 @@ void ArtPanel::fetched(Target target, const Decoded &d, const char *from, long b
   if (d.ok) snprintf(text, sizeof text, "%s: %s %dx%d%s, %ld KB in %u ms; memory free %d KB before, %d KB least, %d KB after", WHAT[target], kindName(d.kind), d.width, d.height, d.kind == Kind::JPEG && d.scale > 1 ? (d.scale == 8 ? " at 1/8" : d.scale == 4 ? " at 1/4" : " at 1/2") : d.frames > 1 ? " animated" : "", (bytes + 1023) / 1024, (unsigned) ms, before / 1024, least / 1024, after / 1024);
   else snprintf(text, sizeof text, "%s failed: %s", WHAT[target], d.why);
   lastPicture_ = text; if (d.ok) ESP_LOGI(TAG, "%s (from %.60s)", text, from); else ESP_LOGW(TAG, "%s (from %.60s)", text, from);
-  if (!d.ok && target == COVER) { haveCover_ = false; decideAt_ = 0; }
+  if (!d.ok && target == COVER) {
+    haveCover_ = false; decideAt_ = 0;
+    // Short of memory: the panel was busy with something else at the time, and the cover gets another try after a while.
+    if (strstr(d.why, "memory")) { coverFailed_ = coverKey_; coverKey_.clear(); coverRetryAt_ = millis() + 15000; }
+  }
 }
 
 void ArtPanel::show_address(const std::string &address, bool idle, uint32_t seconds) {

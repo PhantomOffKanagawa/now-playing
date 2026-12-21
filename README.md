@@ -169,4 +169,5 @@ Options are listed at the top of [scripts/preview.mjs](scripts/preview.mjs).
 - [docs/USB.md](docs/USB.md): settings over the cable.
 - [NOTICE.md](NOTICE.md): code by others that the firmware is built with.
 
-MIT license, see [LICENSE](LICENSE).
+MIT license, see [LICENSE](LICENSE). One file is not ours: `firmware/components/artpanel/stack_thunk.cpp` is arduino-pico's `StackThunk.cpp`
+(LGPL 2.1, Earle F. Philhower, III) with a larger, static stack; its header says why.

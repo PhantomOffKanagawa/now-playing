@@ -1,5 +1,7 @@
 // The steps of fetch.h on the chip, with the Arduino core's own network client: plain on the home's network, and encrypted (without
 // checking certificates, which this chip cannot do) for an address that begins with https://, when there is memory for it.
+#include <StackThunk.h>
+#include "tls_stack.h"
 #include "fetch.h"
 #include "esphome/core/application.h"
 #include "esphome/core/log.h"
@@ -13,12 +15,13 @@ namespace esphome {
 namespace artpanel {
 static const char *const TAG = "panel";
 
-/** Memory a decode asks for from the heap: JPEGDEC (about 18 KB; the shrink's 19 KB are static, decode.cpp; PNGdec about 49 KB, and a
- *  PNG that does not fit fails with a reason), and room for ESPHome around it. An encrypted connection takes about 37 KB (29 KB to
- *  Spotify's picture servers, whose records are small). Measured on the panel (the log says what every picture took). The connection and
+/** Memory a decode asks for from the heap: the shrink's 19 KB in blocks of 12 KB and less (JPEGDEC is static, decode.cpp; PNGdec takes
+ *  about 50 KB more, and a PNG that does not fit fails with a reason), and room for ESPHome around it. An encrypted connection takes about 25 KB (15 KB to
+ *  Spotify's picture servers, whose records are small); BearSSL's stack is static (stack_thunk.cpp). Measured on the panel (the log says what every picture took). The connection and
  *  the decoder would not fit side by side with the window in the 65 KB free on a running panel, so the window is taken first, while the
- *  heap is whole, and an encrypted connection is closed before the decoder starts when the picture is all in the window (BODY below). */
-static constexpr int DECODE_NEEDS = 20 * 1024, MARGIN = 8 * 1024, TLS_NEEDS = 37 * 1024;
+ *  heap is whole, and an encrypted connection is closed before the decoder starts when the picture is all in the window (BODY below). The window is 8 KB: Spotify's covers are 2 to 6 KB, and a larger
+ *  picture is decoded as it arrives. */
+static constexpr int DECODE_NEEDS = 20 * 1024, MARGIN = 8 * 1024, TLS_NEEDS = 25 * 1024, SPOTIFY_TLS_NEEDS = 15 * 1024;
 
 void Fetch::start(const std::string &address, ArtPanel::Target target, uint32_t seconds) {
   if (state_ == BODY && waiting_) { nextAddress_ = address; nextTarget_ = target; nextSeconds_ = seconds; next_ = true; return; }  // never from inside a decode
@@ -74,19 +77,22 @@ void Fetch::step() {
     case IDLE: return;
     case CONNECT: {
       if (panel_->spotify_busy()) return;  // one encrypted connection at a time: the cover waits for Spotify's answer
+      panel_->spotify_release();  // and the connection Spotify keeps open between polls goes, for its memory
       Url url; if (!url.parse(address_.c_str())) return fail("not an address that begins with http:// or https://");
       began_ = millis(); bytes_ = 0; before_ = least_ = rp2040.getFreeHeap();
-      // A plain connection is small, and the decoder runs beside it; an encrypted one is let go before the decoder starts, when it can be.
-      secure_ = url.secure; const int needs = Fetch::WINDOW + MARGIN + (url.secure ? TLS_NEEDS : DECODE_NEEDS);
+      const std::string hostName = url.host; const auto ends = [&](const char *s) { const size_t n = strlen(s); return hostName.size() >= n && !hostName.compare(hostName.size() - n, n, s); };
+      const bool spotify = ends(".scdn.co") || ends(".spotifycdn.com");
+      secure_ = url.secure; const int needs = Fetch::WINDOW + MARGIN + DECODE_NEEDS + (!url.secure ? 0 : spotify ? SPOTIFY_TLS_NEEDS : TLS_NEEDS);
       if (before_ < needs) { char why[96]; snprintf(why, sizeof why, "only %d KB of memory free, and this needs %d KB", before_ / 1024, needs / 1024); return fail(why); }
-      // The window first, before the connection takes the heap apart: once it had, not even 12 KB in one piece were to be had.
+      // The window first, before the connection takes the heap apart.
       memory_ = (uint8_t *) malloc(WINDOW); if (!memory_) return fail("no memory for the window");
       if (url.secure) {
         // Spotify's covers are checked against the roots in roots.h; any other address cannot be, and is fetched without a check.
-        const std::string host = url.host; const auto ends = [&](const char *s) { const size_t n = strlen(s); return host.size() >= n && !host.compare(host.size() - n, n, s); };
-        const bool spotify = ends(".scdn.co") || ends(".spotifycdn.com");
-        // Spotify's picture servers send records of 5 KB at most (seen with openssl s_client -msg), so 8 KB take them; others may send 16 KB.
-        auto *tls = new BearSSL::WiFiClientSecure; tls->setBufferSizes(spotify ? 8192 : 16384, 512); client_ = tls;
+        // Spotify's picture servers send records of 5 KB at most (seen with openssl s_client -msg), so 6 KB take them; others may send 16 KB.
+        auto *tls = new BearSSL::WiFiClientSecure; tls->setBufferSizes(spotify ? 6144 : 16384, 512); client_ = tls;
+        // The handshake with Spotify's picture servers takes some 3 s on this chip, most of it checking their RSA certificates; a session
+        // kept from the last cover is taken up again without that, in well under a second.
+        if (spotify) { if (!session_) session_ = new BearSSL::Session; tls->setSession(session_); }
         const long now = panel_->epoch();
         if (spotify && panel_->kept("check-certificates") > 0 && now > 1767225600) { roots_ = new BearSSL::X509List(SPOTIFY_ROOTS); tls->setTrustAnchors(roots_); tls->setX509Time(now); }
         else tls->setInsecure();
@@ -120,10 +126,8 @@ void Fetch::step() {
       // Whatever has arrived goes into the window, up to 8 KB a step; once the picture is all there or the window is full, it is decoded.
       for (int n = 0, got; n < 8192 && (got = window_->prefill(2048)) > 0;) n += got;
       if (!window_->ended() && !window_->full() && !ended() && client_->connected()) { if (millis() - began_ > 20000) return fail("the picture did not arrive in time"); return; }
+      if (secure_ && client_) ESP_LOGD(TAG, "TLS stack used %u of %d bytes", (unsigned) stack_thunk_get_max_usage(), ARTPANEL_TLS_STACK);
       if (window_->ended()) drop();  // all of it is in the window: the connection's memory goes to the decoder
-      if (secure_ && client_) {  // the picture did not fit: it is decoded as it arrives, beside the connection, when there is room for both
-        const int heap = rp2040.getFreeHeap(); if (heap < DECODE_NEEDS + MARGIN) { char why[110]; snprintf(why, sizeof why, "only %d KB of memory free beside the encrypted connection, and decoding needs %d KB", heap / 1024, (DECODE_NEEDS + MARGIN) / 1024); return fail(why); }
-      }
       waiting_ = true; const uint32_t decodeAt = millis();
       const Decoded d = panel_->take_picture(*window_, target_, address_.c_str());
       if (d.ok) ESP_LOGD(TAG, "Decoded in %u ms, of which waiting for the network: the window took %ld more bytes", (unsigned) (millis() - decodeAt), window_->waited());

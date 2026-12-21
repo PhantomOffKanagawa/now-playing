@@ -4,6 +4,7 @@
 #pragma once
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 
 namespace esphome {
@@ -55,13 +56,20 @@ enum class Fit : uint8_t { CROP, FIT, STRETCH };
  *  order and in parts (GIF frames, interlaced rows); a pixel with alpha covers its share. Needs 16 KB while it works. */
 class Shrink {
  public:
+  Shrink() = default; Shrink(const Shrink &) = delete; Shrink &operator=(const Shrink &) = delete;
+  ~Shrink() { free(sum_); free(cover_); }
   /** The largest picture: beyond it the sums could overflow. A JPEG is decoded smaller by its decoder before it comes here. */
   static constexpr int MOST = 1024;
   /** A new picture of w x h pixels. False when it is too large or empty. */
   bool begin(int w, int h, Fit fit = Fit::CROP) {
     if (w <= 0 || h <= 0 || w > MOST || h > MOST) return false;
-    memset(sum_, 0, sizeof sum_);
-    memset(cover_, 0, sizeof cover_);
+    // The sums come from the heap when first needed, in two blocks of 12 and 4 KB: blocks of that size are to be had where one of 16 KB
+    // (the two as one) was not, once a connection's buffer had come and gone (decode.cpp says more). Kept until the Shrink goes.
+    if (!sum_) sum_ = (uint32_t *) malloc(W * H * 3 * sizeof(uint32_t));
+    if (!cover_) cover_ = (uint32_t *) malloc(W * H * sizeof(uint32_t));
+    if (!sum_ || !cover_) return false;
+    memset(sum_, 0, W * H * 3 * sizeof(uint32_t));
+    memset(cover_, 0, W * H * sizeof(uint32_t));
     w_ = w; h_ = h;
     // The part of the picture that is used (sx, sy, sw, sh) and where it goes on the LEDs (dx, dy, dw, dh).
     sx_ = 0; sy_ = 0; sw_ = w; sh_ = h; dx_ = 0; dy_ = 0; dw_ = W; dh_ = H;
@@ -138,7 +146,7 @@ class Shrink {
   }
 
  private:
-  uint32_t sum_[W * H * 3], cover_[W * H];
+  uint32_t *sum_ = nullptr, *cover_ = nullptr;
   int w_ = 0, h_ = 0, sx_ = 0, sy_ = 0, sw_ = 1, sh_ = 1, dx_ = 0, dy_ = 0, dw_ = W, dh_ = H;
 };
 

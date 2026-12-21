@@ -69,7 +69,7 @@ class Window {
 
 /** The head of an HTTP answer, line by line. */
 struct Head {
-  int status = 0; long length = -1, retryAfter = 0; bool chunked = false, done = false; std::string location, type;
+  int status = 0; long length = -1, retryAfter = 0; bool chunked = false, done = false, closing = false; std::string location, type;
   /** One line without its line end. False when the head is over (an empty line) or broken. */
   bool line(const char *text) {
     if (!status) { if (strncmp(text, "HTTP/1.", 7) || !strchr(text, ' ')) { done = true; status = -1; return false; } status = atoi(strchr(text, ' ') + 1); return true; }
@@ -82,6 +82,7 @@ struct Head {
     else if (name == "location") location = v;
     else if (name == "content-type") type = v;
     else if (name == "retry-after") retryAfter = atol(v);
+    else if (name == "connection") closing = strstr(v, "close") != nullptr || strstr(v, "Close") != nullptr;
     return true;
   }
 };

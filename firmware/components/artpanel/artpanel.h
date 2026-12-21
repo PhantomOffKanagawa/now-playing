@@ -87,7 +87,7 @@ class ArtPanel : public Component, public Panel {
   Decoded take_picture(Window &window, Target target, const char *from);
   void fetched(Target target, const Decoded &d, const char *from, long bytes, uint32_t ms, int before, int least, int after);
   /** For spotify.cpp: whether a cover is being fetched (one connection at a time), and the clock in seconds since 1970, 0 when unknown. */
-  bool fetch_busy() const; bool spotify_busy() const; long epoch() const;
+  bool fetch_busy() const; bool spotify_busy() const; void spotify_release(); long epoch() const;
   /** The state as JSON for GET /api/state. */
   std::string state_json() const;
   Look look() const;
@@ -102,7 +102,7 @@ class ArtPanel : public Component, public Panel {
   void decide_scene(); void follow_cover(); void play_idle(); void handle_keys(); void pass_words();
   bool hand_cover(const uint8_t *rgb);
 
-  Media media_[MAX_PLAYERS]; uint32_t startedAt_[MAX_PLAYERS] = {}, activeAt_[MAX_PLAYERS] = {}, silentSince_ = 0; bool coverStale_ = false; std::string coverKey_, lastPicture_ = "none yet", wordsWanted_; uint32_t wordsAt_ = 0, decideAt_ = 0, pushedUntil_ = 0, volumeAt_ = 0;
+  Media media_[MAX_PLAYERS]; uint32_t startedAt_[MAX_PLAYERS] = {}, activeAt_[MAX_PLAYERS] = {}, silentSince_ = 0; bool coverStale_ = false; uint32_t coverRetryAt_ = 0; std::string coverKey_, coverFailed_, lastPicture_ = "none yet", wordsWanted_; uint32_t wordsAt_ = 0, decideAt_ = 0, pushedUntil_ = 0, volumeAt_ = 0;
   bool haveCover_ = false, pushed_ = false, haveImage_ = false, pendingCover_ = false, hotspot_ = false, listened_ = false, night_ = false, lightOn_ = true;
   uint8_t coverRgb_[BYTES], accent_[3] = {255, 255, 255}; float lightLevel_ = .5f; int least_ = 1 << 30;
   // The idle picture, played from its file: how many frames, which one is next and when.

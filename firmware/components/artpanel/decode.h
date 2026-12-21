@@ -45,5 +45,6 @@ extern void (*decode_tick)();
 /** Decodes the picture in `window` (its kind from its first bytes), sending every frame to `sink`. */
 Decoded decodePicture(Window &window, const Look &look, FrameSink sink, void *user);
 
+
 }  // namespace artpanel
 }  // namespace esphome

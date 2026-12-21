@@ -101,15 +101,28 @@ Measured by the build (`build/size.json`, `arm-none-eabi-size`) and on this comp
 | An update (compressed), of 704 KB | 620,533 |
 
 So about 100 KB are left for the heap before ESPHome connects; Wi-Fi, the API connection to Home Assistant and the web server take part of
-that at run time; a running panel has about 65 KB free. The shrink's 19 KB (`decode.cpp`, `Work`) are static: asked for with each picture,
-the block was not to be had once an encrypted download had left the heap in pieces. A cover over plain HTTP needs about 30 KB from the
-heap at once (window and JPEGDEC) and gives it back after. An encrypted connection takes about 37 KB itself, which does not fit beside
-the decoder: so the window is taken before the connection, while the heap is still whole, and an HTTPS connection is closed before the
-decoder starts when the picture is all in the window (Spotify's 64-pixel covers are 3 to 6 KB; to Spotify's picture servers the connection
-reads with an 8 KB buffer, their records being small, and takes 29 KB). The firmware checks before each download (`fetch.cpp`: 40 KB for
-plain HTTP, 57 KB for HTTPS, and the decoder's 28 KB again when an HTTPS picture did not fit the window) and says "only N KB of memory free" instead of trying; a PNG that does not fit
-fails with "no memory for the PNG decoder". The decoders take their memory with malloc, never `new (std::nothrow)`: built without
+that at run time. What is left is tight for an encrypted connection and a picture at once, and the heap breaks into pieces when large
+blocks come and go, so the memory of the picture path is arranged (`fetch.cpp`, `decode.cpp`, `spotify.cpp`, `stack_thunk.cpp`):
+
+- BearSSL runs on a second stack: `stack_thunk.cpp` is our copy of the core's, static and 8 KB instead of 6400 bytes. Checking the ECDSA
+  P-384 chain of Spotify's picture servers takes 6.4 KB and overflowed the core's, which spoilt the heap next to it; and a block that size
+  taken and given back with every connection left the heap in pieces.
+- JPEGDEC (18 KB) is static: a block that size was often not to be had after a connection's 16 KB buffer had come and gone, with small
+  things settled around the hole it left. The shrink's sums are two blocks of 12 and 4 KB, taken at the first picture and kept.
+- The connection to Spotify's API (25 KB) is kept open from one poll to the next while something plays or is paused (HTTP keep-alive),
+  instead of coming and going every 3 s; it is closed when nothing plays, and before a cover is fetched, for its memory.
+- A cover takes its 8 KB window before its connection; the connection to Spotify's picture servers reads with a 6 KB buffer (their records
+  are small, the API's are 16 KB) and is closed before the decoder starts when the picture is all in the window, as Spotify's 64-pixel
+  covers (2 to 6 KB) are. Over HTTP the decoder runs beside the connection.
+- The firmware checks before each download (36 KB for plain HTTP, 51 KB for Spotify's picture servers, 61 KB for other HTTPS) and says
+  "only N KB of memory free" instead of trying; a cover that failed for memory is tried again after 15 s; a PNG that does not fit fails
+  with "no memory for the PNG decoder".
+
+A running panel has about 53 KB free with the API connection closed and 23 KB with it open; a cover leaves 26 KB at the tightest. The
+log says what every picture and connection took ("memory free N KB before, N least, N after", "TLS stack used N of M bytes").
+The decoders take their memory with malloc, never `new (std::nothrow)`: built without
 exceptions, this toolchain's nothrow new aborts when memory is short, and the panel rebooted on every picture that did not fit.
+ESPHome's and the Arduino core's own `new` abort the same way, so the panel needs headroom beside every connection.
 The panel logs its free memory at the start, once a minute and with every picture, and reports it as the sensors "Memory free" and "Least memory free". Look at those first if
 covers fail.
 

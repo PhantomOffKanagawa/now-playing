@@ -15,6 +15,9 @@
 template <class T> static T *fresh() { void *m = malloc(sizeof(T)); return m ? new (m) T : nullptr; }
 template <class T> static void gone(T *p) { if (p) { p->~T(); free(p); } }
 static uint8_t *bytes(size_t n) { return (uint8_t *) malloc(n); }
+// The JPEG decoder is static (about 18 KB): a block of that size was often not to be had from the heap after a connection's 16 KB buffer
+// had come and gone, with small things settled around the hole it left. Everything else a decode takes comes in blocks of 12 KB or less.
+static JPEGDEC jpegDecoder;
 
 namespace esphome {
 namespace artpanel {
@@ -51,8 +54,7 @@ int jpegDraw(JPEGDRAW *d) {
 }
 
 bool decodeJpeg(Window &window, Work &w) {
-  JPEGDEC *jpeg = fresh<JPEGDEC>(); if (!jpeg) { snprintf(w.out->why, sizeof w.out->why, "no memory for the JPEG decoder (%u bytes)", (unsigned) sizeof(JPEGDEC)); return false; }
-  w.out->memory += sizeof(JPEGDEC);
+  JPEGDEC *jpeg = &jpegDecoder;
   bool ok = false;
   if (!jpeg->open(&window, (int) window.size(), jpegClose, jpegRead, jpegSeek, jpegDraw)) snprintf(w.out->why, sizeof w.out->why, "not a JPEG it can read (error %d)", jpeg->getLastError());
   else {
@@ -70,7 +72,7 @@ bool decodeJpeg(Window &window, Work &w) {
     }
     jpeg->close();
   }
-  gone(jpeg); return ok;
+  return ok;
 }
 
 // ---- PNG -----------------------------------------------------------------------------------------------------------------------
@@ -227,13 +229,12 @@ bool decodeGif(Window &window, Work &w) {
 
 }  // namespace
 
-// The shrink's memory (about 19 KB) is kept for good, not asked for with each picture: after an encrypted download the heap is in pieces,
-// and a block of that size was not to be had although enough was free in all. What the decoders ask for beyond it is in smaller pieces.
-alignas(Work) static uint8_t workMemory[sizeof(Work)];
 
 Decoded decodePicture(Window &window, const Look &look, FrameSink sink, void *user) {
   Decoded out; uint8_t head[8] = {0}; const int n = window.read(0, head, sizeof head); out.kind = sniff(head, n);
-  Work *w = new (workMemory) Work; w->look = &look; w->out = &out; w->sink = sink; w->user = user;
+  Work *w = fresh<Work>();
+  if (!w) { snprintf(out.why, sizeof out.why, "no memory to shrink a picture (%u bytes)", (unsigned) sizeof(Work)); return out; }
+  w->look = &look; w->out = &out; w->sink = sink; w->user = user;
   bool ok = false;
   switch (out.kind) {
     case Kind::JPEG: ok = decodeJpeg(window, *w); break;
@@ -242,7 +243,7 @@ Decoded decodePicture(Window &window, const Look &look, FrameSink sink, void *us
     default: snprintf(out.why, sizeof out.why, n <= 0 ? "nothing arrived" : "not a JPEG, PNG or GIF");
   }
   if (ok && out.kind != Kind::GIF) { w->shrink.finish(w->frame, look.tune, look.background); out.frames = 1; sink(user, w->frame, 0, 0); }
-  out.ok = ok; w->~Work(); return out;
+  out.ok = ok; gone(w); return out;
 }
 
 }  // namespace artpanel
