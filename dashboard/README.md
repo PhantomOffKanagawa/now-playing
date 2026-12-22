@@ -1,6 +1,6 @@
 # Clock Studio
 
-The Home Assistant card previews the 32×32 panel with the same C++ renderer as the firmware. Changes stay in the card until **Apply to panel**. Idle and Cover each have their own face and layout. Display settings such as 24-hour time apply to both. Cover uses an example sleeve and accent color.
+The Home Assistant card previews the 32×32 panel with the same C++ renderer as the firmware. Clock and display changes stay in the card until **Apply to panel**. Idle and Cover each have their own face and layout. Display settings such as 24-hour time apply to both. Cover uses an example sleeve and accent color.
 
 **Daylight** reads the elevation and azimuth attributes of `sun.sun`. When these values are missing, the card and firmware approximate the sky from local time. The moon travels a decorative arc opposite the sun. **Lunar** and the night sky use the eight phases of `sensor.moon_phase` from Home Assistant's Moon integration. A missing phase gives a decorative crescent.
 
@@ -16,7 +16,7 @@ Start with Now Playing firmware 0.4.0 or later and add the panel via ESPHome.
 ## Manual installation
 
 1. Install Now Playing 0.4.0 or later and add the panel to Home Assistant via ESPHome. [Download now-playing-clock.js](https://github.com/PhantomOffKanagawa/now-playing/releases/latest/download/now-playing-clock.js).
-2. Copy `now-playing-clock.js` to Home Assistant's `www` directory. Under **Settings → Dashboards → Resources**, register `/local/now-playing-clock.js?v=0.4.1` as a JavaScript module. Enable Advanced mode in your profile if Resources is hidden. Change the version query when replacing a previous build and refresh the browser.
+2. Copy `now-playing-clock.js` to Home Assistant's `www` directory. Under **Settings → Dashboards → Resources**, register `/local/now-playing-clock.js?v=0.4.2` as a JavaScript module. Enable Advanced mode in your profile if Resources is hidden. Change the version query when replacing a previous build and refresh the browser.
 3. Add a manual card. Replace the prefix below with the part between `select.` and `_clock_face` in the panel's entity ID.
 
 ```yaml
@@ -38,6 +38,14 @@ Add the Generic Camera integration with `http://<panel-address>/api/frame.png` a
 Track title, artist, album, playback state, duration and progress come from the panel's ESPHome sensors. The sample cover below the snapshot previews unsaved changes. Brightness zero turns the panel off. Color saturation changes the cover preview and the cover fetched by the panel after Apply.
 
 The Classic tile groups the original large, stacked, bar and corner designs. Both tabs retain their own layout and gallery position. Arrows select adjacent faces, wrapping between Classic and Daylight.
+
+## Players & Spotify
+
+Open **Media players** to search by name or entity ID and choose up to four. **Music Assistant only** filters available players using Home Assistant integration metadata. Selected players stay visible even when filtered or unavailable. **Save** writes the list independently of clock changes. **Cancel** discards local edits.
+
+**Playback source** changes immediately. Choose **Home Assistant**, **Spotify**, or **Both** for Spotify while it plays and Home Assistant otherwise. A Spotify player managed by Home Assistant can be selected like any other player.
+
+For direct Spotify access, open **Spotify**, choose **Get a Spotify sign-in** and paste the complete sign-in from the [setup page](https://phantomoffkanagawa.github.io/now-playing/install/#spotify). Signing in switches a Home Assistant-only panel to Both. The card clears the field and keeps the credential out of dashboard configuration. Home Assistant may retain action data. [USB setup](../docs/SPOTIFY.md) avoids sending the credential through Home Assistant. **Forget** removes the saved sign-in from the panel after confirmation.
 
 ## Build and test
 

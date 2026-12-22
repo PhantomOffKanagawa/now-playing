@@ -78,6 +78,55 @@ select{min-height:35px;font-size:14px;max-width:60%}option{background:var(--card
 footer{padding:13px 16px 10px}.apply{flex:1;min-height:42px}.apply:not(:disabled){background:var(--accent);color:var(--text-primary-color,#fff);font-weight:600}
 .apply:hover:not(:disabled):not([aria-pressed=true]){background:var(--accent);filter:brightness(.92)}
 .status{padding:0 17px 15px;font-size:12px;color:var(--muted)}
+.display>summary{margin-bottom:6px}
+.group{border:0;margin:0;padding:0}
+.group summary{font-weight:400;list-style:none}
+.group summary::-webkit-details-marker{display:none}
+.group summary:hover{background:var(--wash);border-radius:10px}
+.group[open] summary ha-icon:last-child{transform:rotate(90deg)}
+.group summary small{display:block;color:color-mix(in srgb,var(--text) 35%,var(--muted))}
+.group label.row{margin:0 4px;min-height:46px}
+.group label:last-child{margin-bottom:8px}
+.group input[type=range]{min-width:0;flex:1;height:36px}
+.group input[role=switch]{appearance:none;flex:none;cursor:pointer;display:grid;align-items:center;width:38px;height:22px;border-radius:16px;padding:3px;background:var(--muted);margin:0}
+.group input[role=switch]::before{content:"";width:16px;height:16px;border-radius:50%;background:white}
+.group input[role=switch]:checked{background:var(--accent)}
+.group input[role=switch]:checked::before{transform:translateX(16px)}
+.group select{max-width:55%;min-width:0}
+.sources{overflow-wrap:anywhere}
+.sources summary{margin-bottom:6px}
+.sources small,.sources p{display:block;color:color-mix(in srgb,var(--text) 35%,var(--muted))}
+.sources small:empty{display:none}
+:is(.sources,.display) ha-icon{flex:none;color:var(--muted);--mdc-icon-size:21px}
+:is(.sources,.display) .setting{display:flex;align-items:center;gap:12px;text-align:left;min-height:56px;width:100%;padding:6px 4px;background:none;border:none}
+:is(.sources,.display) .setting>span{flex:1;min-width:0}
+:is(.sources,.display) .setting>ha-icon:first-child{color:var(--accent)}
+:is(.sources,.display) .setting small{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.sources .source{max-width:56%;padding:6px;background:transparent;text-align:right}
+.sources dialog{box-sizing:border-box;border:0;border-radius:var(--ha-dialog-border-radius,22px);background:var(--card-background-color,var(--ha-card-background,#fff));color:var(--text);font:inherit;width:min(440px,calc(100vw - 24px));max-width:none;max-height:90dvh;padding:20px;box-shadow:0 12px 44px #0004}
+.sources dialog::backdrop{background:#0007}
+.sources dialog[open]{display:flex;flex-direction:column;gap:14px}
+.sources dialog>*{flex-shrink:0}
+.sources .picker[open]{height:min(590px,90dvh)}
+.sources .search,.sources input[type=password]{display:flex;align-items:center;gap:10px;padding:0 12px;height:44px;border-radius:12px;background:var(--wash);border:0;width:100%;color:inherit;font-size:16px}
+.sources .search:focus-within{outline:2px solid var(--accent)}
+.sources input[type=search]{min-width:0;width:100%;height:100%;font:inherit;font-size:16px;color:inherit;background:none;border:none;outline:none}
+.sources input[type=checkbox]{flex:none;margin:0;width:18px;height:18px}
+.sources .chip{display:flex;align-items:center;gap:8px;align-self:flex-start;cursor:pointer;border-radius:20px;padding:7px 12px;border:1px solid var(--edge);font-size:13px}
+.sources .chip:has(:checked){background:var(--tint);border-color:var(--accent)}
+.sources .players{flex:1;overflow:auto;overscroll-behavior:contain;min-height:60px}
+.players label{display:flex;gap:12px;align-items:center;padding:8px;min-height:48px;border-radius:10px;cursor:pointer}
+.players label:has(:checked){background:var(--tint)}
+.players label:hover{background:var(--wash)}
+.players label:has(:checked):hover{background:var(--tint)}
+.players label:has(:disabled){color:var(--muted);cursor:default}
+.sources a{color:var(--accent)}
+.sources p{margin:0}
+.sources .actions{display:flex;justify-content:flex-end;gap:4px;align-items:center;flex-wrap:wrap}
+.sources .actions button{border-radius:24px;padding:8px 16px;background:none;font-weight:500}
+.sources .actions .forget{margin-right:auto;color:var(--error-color,#c33);padding-inline:6px}
+.sources .actions :is(.connect,.savePlayers):not(:disabled){background:var(--accent);color:var(--text-primary-color,#fff)}
+.sources .loginError{color:var(--error-color,#c33)}
 @container(max-width:340px){header{flex-wrap:wrap}}
 `;
 class PanelClock extends HTMLElement {
@@ -123,6 +172,7 @@ class PanelClock extends HTMLElement {
       return;
     }
     if(this.entityPrefix===prefix&&this.camera===camera)return;
+    this.refreshPlayers=null;
     this.camera=camera; this.nextFrame=0;
     this.entityPrefix=prefix; this.signature=null; this.draft={};
     this.root.replaceChildren();
@@ -144,7 +194,12 @@ class PanelClock extends HTMLElement {
     if(a.left<b.left)strip.scrollLeft+=a.left-b.left-2;
     else if(a.right>b.right)strip.scrollLeft+=a.right-b.right+2;
   }
-  disconnectedCallback(){clearInterval(this.tick)}
+  disconnectedCallback(){
+    clearInterval(this.tick);
+    for(const dialog of this.root.querySelectorAll('dialog[open]'))dialog.close();
+    const field=this.root.querySelector('[type=password]');
+    if(field)field.value='';
+  }
   entityId(k){
     if(k==='brightness')return 'light.'+this.entityPrefix+'_panel';
     return (['hours','always','progress','words','auto'].includes(k)?'switch.':['fade','saturation','minimum','night'].includes(k)?'number.':'select.')+this.entityPrefix+'_'+names[k]}
@@ -161,6 +216,7 @@ class PanelClock extends HTMLElement {
     const light=h.states[this.entityId('brightness')];
     if(light?.state==='on')state.brightness=String(Math.max(1,Math.round(100*light.attributes.brightness/255)));
     else if(light?.state==='off')state.brightness='0';
+    this.refreshPlayers?.();
     this.media();
     const sig=JSON.stringify(state);
     if(sig===this.signature)return;
@@ -252,6 +308,18 @@ class PanelClock extends HTMLElement {
       else input.value=value;
       if(input.type==='range')input.nextElementSibling.textContent=value+(k==='fade'?' ms':'%');
     }
+    const summaries={
+      light:[v.auto==='on'?'Automatic':'',v.brightness==='0'?'Off':Number.isFinite(+v.brightness)&&v.brightness+'%'],
+      clock:[v.hours==='on'?'24-hour':'12-hour',v.always==='on'?'Shown during playback':''],
+      playback:[v.progress==='on'?'Progress bar':'',v.words==='on'?'Title and artist':''],
+      art:[['crop','fit','stretch'].includes(v.fit)&&title(v.fit),Number.isFinite(+v.saturation)&&v.saturation+'% saturation']
+    };
+    for(const [name,parts] of Object.entries(summaries)){
+      const group=find('.group.'+name);
+      group.hidden=!group.querySelector('label:not([hidden])');
+      group.querySelector('small').textContent=parts.filter(Boolean).join(' · ')||
+        (name==='playback'?'Pause and idle behavior':'');
+    }
     find('[data-reset]').disabled=find('.apply').disabled=!dirty||this.busy;
     find('.apply').textContent=this.busy?'Applying…':dirty?'Apply to panel':'Up to date';
     this.message(dirty?dirty+' pending change'+(dirty===1?'':'s')+' across both tabs.':'Preview freely. Apply sends changes to the panel.');
@@ -294,12 +362,161 @@ class PanelClock extends HTMLElement {
     url.searchParams.set('t',Date.now());
     img.src=url.href;
   }
+  mountPlayers(){
+    const box=this.root.querySelector('.sources');
+    const find=q=>box.querySelector(q);
+    const h=()=>this.h;
+    const id=(domain,key)=>domain+'.'+this.entityPrefix+'_'+key;
+    const players=id('text','media_player'), source=id('select','source');
+    const login=id('text','spotify_sign_in'), forget=id('button','forget_spotify');
+    const state=k=>h().states[k]?.state;
+    const online=k=>state(k)!=null&&state(k)!=='unavailable';
+    const list=find('.players'), search=find('[type=search]'), filter=find('.filter');
+    const secret=find('[type=password]'), note=find('.notice'), mode=find('.source');
+    const picker=find('.picker'),spotify=find('.spotify'),warning=find('.warning'),loginError=find('.loginError');
+    let draft,base,busy=false,signature,pending;
+    const current=()=>[...new Set((state(players)||'').split(/[\s,;]+/).filter(x=>x.startsWith('media_player.')))].join(' ');
+    const limit=()=>Math.min(255,h().states[players]?.attributes?.max??255);
+    function drawList(){
+      const saved=current();
+      if(pending!==undefined&&saved===pending){draft=pending=undefined}
+      const selected=draft??(saved?saved.split(' '):[]);
+      const value=selected.join(' '), conflict=draft&&base!==saved&&saved!==value;
+      const disabled=busy||pending!==undefined||!online(players)||state(players)==='unknown';
+      const names=saved?saved.split(' ').map(k=>h().states[k]?.attributes?.friendly_name||k):[];
+      const summary=find('.selection');
+      summary.title=names.join(', ');
+      summary.textContent=pending!==undefined?'Saving…':!online(players)?'Unavailable':names.length?summary.title:'Choose up to 4 players';
+      find('.choosePlayers').disabled=disabled;
+      if(!picker.open)return;
+      find('.total').textContent=selected.length+' of 4';
+      find('.savePlayers').disabled=disabled||!!conflict||saved===value||value.length>limit()||selected.length>4;
+      find('.undoPlayers').disabled=busy;
+      find('.warning').textContent=conflict?'Players changed elsewhere. Cancel and reopen to refresh.':
+        pending!==undefined?'Waiting for panel confirmation…':disabled&&!busy?'Player settings unavailable.':value.length>limit()?'Selected IDs exceed the panel limit.':'';
+      const labels=h().entities||{};
+      const rows=Object.keys(h().states).filter(k=>k.startsWith('media_player.')).map(k=>{
+        const entry=labels[k];
+        const platform=entry?.platform||h().devices?.[entry?.device_id]?.manufacturer;
+        const ma=['music_assistant','mass','Music Assistant'].includes(platform);
+        return [k,h().states[k].attributes?.friendly_name||k,ma,state(k)];
+      });
+      const counts=new Map();
+      for(const [,name] of rows)counts.set(name,(counts.get(name)||0)+1);
+      const query=search.value.trim().toLowerCase();
+      // Keep rows in place as boxes are checked, even deep in a long list.
+      const pinned=saved?saved.split(' '):[];
+      const visible=rows.filter(([k,name,ma])=>!pinned.includes(k)&&(selected.includes(k)||
+        ((!filter.checked||ma)&&(name+' '+k).toLowerCase().includes(query)))).sort((a,b)=>a[1].localeCompare(b[1]));
+      const entries=pinned.map(k=>rows.find(row=>row[0]===k)||[k,k,false,'Missing']).concat(visible);
+      const next=JSON.stringify([entries,selected,disabled,limit(),filter.checked]);
+      if(next===signature)return;
+      signature=next;
+      const offset=list.scrollTop,focus=list.getRootNode().activeElement?.value;
+      const children=entries.map(([k,name,ma,status])=>{
+        const label=document.createElement('label'), check=document.createElement('input');
+        check.type='checkbox';check.value=k;check.checked=selected.includes(k);
+        check.disabled=disabled||(!check.checked&&(selected.length>=4||k.length>=128||[...selected,k].join(' ').length>limit()));
+        const info=document.createElement('span'),sub=document.createElement('small');
+        label.title=k;
+        const detail=counts.get(name)>1&&name!==k?k:'';
+        sub.textContent=[ma&&!filter.checked?'Music Assistant':'',status==='idle'?'':title(status||'unknown'),detail].filter(Boolean).join(' · ');
+        info.append(name,sub);label.append(check,info);
+        return label;
+      });
+      if(!visible.length){
+        const msg=document.createElement('small');
+        msg.textContent=filter.checked?'No more Music Assistant players found. Try all players.':'No other matching players.';
+        children.push(msg);
+      }
+      list.replaceChildren(...children);
+      list.scrollTop=offset;
+      if(focus)children.find(row=>row.firstChild?.value===focus)?.firstChild.focus({preventScroll:true});
+    }
+    const refresh=()=>{
+      box.hidden=![players,source,login,forget].some(k=>h().states[k]);
+      if(box.hidden||!box.open)return;
+      mode.disabled=busy||!online(source);
+      mode.value=state(source)||'';
+      find('.bothInfo').hidden=mode.value!=='both';
+      const status=state(id('sensor','spotify'));
+      find('.spotifyStatus').textContent=status?title(status):'Connect account';
+      find('.forget').hidden=!online(forget)||['not signed in','not started'].includes(status);
+      secret.disabled=find('.connect').disabled=busy||!online(login);
+      find('.forget').disabled=busy||!online(forget);
+      find('.cancelLogin').disabled=busy;
+      drawList();
+    };
+    async function send(entity_id,service,data,message){
+      if(busy||!online(entity_id))return;
+      busy=true;note.textContent='Sending…';loginError.textContent='';refresh();
+      try{
+        await h().callService(entity_id.split('.')[0],service,{entity_id,...data});
+        note.textContent=message;
+        if(entity_id===players){
+          picker.close();
+          const sent=data.value;
+          pending=sent;note.textContent='';
+          setTimeout(()=>{
+            if(pending!==sent)return;
+            pending=undefined;
+            note.textContent='Selection unconfirmed. Reopen Media players to check.';
+            refresh();
+          },10000);
+        }else if(entity_id===login||entity_id===forget)spotify.close();
+      }catch{
+        const error='Could not send the change. Check the connection and permissions.';
+        note.textContent=error;
+        if(spotify.open)loginError.textContent=error;
+      }finally{
+        busy=false;refresh();
+        if(picker.open&&entity_id===players)warning.textContent=note.textContent;
+      }
+    }
+    list.onchange=e=>{
+      if(!draft){base=current();draft=base?base.split(' '):[]}
+      draft=e.target.checked?[...draft,e.target.value]:draft.filter(k=>k!==e.target.value);
+      if(draft.join(' ')===base)draft=undefined;
+      note.textContent='';drawList();
+    };
+    search.oninput=filter.onchange=()=>{drawList();list.scrollTop=0};
+    find('.choosePlayers').onclick=()=>{
+      search.value='';draft=undefined;note.textContent='';
+      picker.showModal();drawList();list.scrollTop=0;
+    };
+    find('.undoPlayers').onclick=()=>{note.textContent='';picker.close()};
+    picker.onclose=()=>{if(pending===undefined)draft=undefined};
+    find('.chooseSpotify').onclick=()=>{
+      loginError.textContent='';note.textContent='';spotify.showModal();
+    };
+    find('.cancelLogin').onclick=()=>spotify.close();
+    spotify.onclose=()=>{secret.value='';loginError.textContent=''};
+    for(const dialog of [picker,spotify])dialog.oncancel=e=>{if(busy)e.preventDefault()};
+    find('.savePlayers').onclick=()=>send(players,'set_value',{value:draft.join(' ')},'Player selection sent.');
+    mode.onchange=()=>send(source,'select_option',{option:mode.value},'Source sent.');
+    find('.connect').onclick=()=>{
+      const value=secret.value.trim();
+      secret.value='';
+      if(!/^[a-f0-9]{32}:[A-Za-z0-9_.~+\/=-]{20,}$/i.test(value)||value.length>255){
+        loginError.textContent='Paste the complete sign-in from the Spotify setup page.';return;
+      }
+      send(login,'set_value',{value},'Sign-in sent. Check the Spotify status above.');
+    };
+    find('.forget').onclick=()=>{
+      if(confirm('Remove the saved Spotify sign-in from this panel?')){
+        secret.value='';send(forget,'press',{},'Forget request sent.');
+      }
+    };
+    box.ontoggle=()=>{if(!box.open)secret.value='';refresh()};
+    this.refreshPlayers=refresh;
+    refresh();
+  }
   mount(){
     this.positions={};
     const range=(key,label,min,max,step)=>`<label class="row">${label}<input type="range" data-key="${key}" min="${min}" max="${max}" step="${step}"><output></output></label>`;
     const button=(k,x)=>`<button data-${k}="${x}">${title(x)}</button>`;
     const select=(k,label,options)=>`<label class="row">${label}<select data-key="${k}">${options.map(x=>`<option value="${x}">${title(x)}</option>`).join('')}</select></label>`;
-    const toggle=(k,label)=>`<label class="row">${label}<input type="checkbox" data-key="${k}"></label>`;
+    const toggle=(k,label)=>`<label class="row">${label}<input type="checkbox" role="switch" data-key="${k}"></label>`;
     this.root.innerHTML=`<style>${style}</style><ha-card>
       <header><div class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20m0 2a8 8 0 1 1 0 16 8 8 0 1 1 0-16" fill-rule="evenodd"/><path d="M11 6h2v5.5l4 2.5-1 1.7-5-3.2z"/></svg><h2>Clock Studio</h2></div>
       <div class="tabs">${button('tab','idle')}${button('tab','cover')}</div></header>
@@ -314,17 +531,67 @@ class PanelClock extends HTMLElement {
       <section><div class="row"><span class="label">Faces · ${gallery.length}</span><div class="arrows"><button data-move="-1" aria-label="Previous face">‹</button><button data-move="1" aria-label="Next face">›</button></div></div>
       <div class="strip">${gallery.map(f=>`<button class="tile" data-face="${f}"><canvas width="128" height="128"></canvas>${title(f)}</button>`).join('')}</div></section>
       <section><div class="label">Layout</div><div class="layouts">${[...layouts,'corner'].map(l=>button('layout',l)).join('')}</div><small class="scope"></small></section>
-      <details><summary>Display settings</summary>
-      ${range('brightness','Brightness',0,100,1)}${range('saturation','Color saturation',50,200,5)}
-      ${toggle('hours','24-hour time')}${toggle('always','Show clock while playing')}
-      ${toggle('progress','Progress bar')}${toggle('words','Title and artist')}${toggle('auto','Auto brightness')}
-      ${select('idleMode','When nothing plays',['clock','picture','last cover','dark'])}
-      ${select('paused','When paused',['cover with clock','cover','dim cover','clock'])}
-      ${select('fit','Cover fit',['crop','fit','stretch'])}
-      ${select('backdrop','Cover backdrop',backdrops)}${select('color','Classic face color',Object.keys(colors))}
-      ${range('fade','Crossfade',0,5000,100)}${range('minimum','Minimum brightness',1,100,1)}${range('night','Night brightness',1,100,1)}</details>
+      <details class="display"><summary>Display settings</summary>
+        <details name="display" class="group light">
+          <summary class="setting"><ha-icon icon="mdi:brightness-6"></ha-icon><span>Brightness<small></small></span><ha-icon icon="mdi:chevron-right"></ha-icon></summary>
+          ${range('brightness','Brightness',0,100,1)}
+          ${toggle('auto','Auto brightness')}
+          ${range('minimum','Minimum',1,100,1)}
+          ${range('night','At night',1,100,1)}
+        </details>
+        <details name="display" class="group clock">
+          <summary class="setting"><ha-icon icon="mdi:clock-outline"></ha-icon><span>Clock<small></small></span><ha-icon icon="mdi:chevron-right"></ha-icon></summary>
+          ${toggle('hours','24-hour time')}
+          ${toggle('always','Show clock while playing')}
+          ${select('backdrop','Cover backdrop',backdrops)}
+          ${select('color','Classic face color',Object.keys(colors))}
+        </details>
+        <details name="display" class="group playback">
+          <summary class="setting"><ha-icon icon="mdi:play-circle-outline"></ha-icon><span>Playback<small></small></span><ha-icon icon="mdi:chevron-right"></ha-icon></summary>
+          ${toggle('progress','Progress bar')}
+          ${toggle('words','Title and artist')}
+          ${select('paused','When paused',['cover with clock','cover','dim cover','clock'])}
+          ${select('idleMode','When idle',['clock','picture','last cover','dark'])}
+        </details>
+        <details name="display" class="group art">
+          <summary class="setting"><ha-icon icon="mdi:image-outline"></ha-icon><span>Cover art<small></small></span><ha-icon icon="mdi:chevron-right"></ha-icon></summary>
+          ${select('fit','Cover fit',['crop','fit','stretch'])}
+          ${range('saturation','Saturation',50,200,5)}
+          ${range('fade','Crossfade',0,5000,100)}
+        </details>
+      </details>
+      <details class="sources"><summary>Players &amp; Spotify</summary>
+        <button class="setting choosePlayers" aria-haspopup="dialog">
+          <ha-icon icon="mdi:speaker-multiple"></ha-icon><span>Media players<small class="selection"></small></span><ha-icon icon="mdi:chevron-right"></ha-icon>
+        </button>
+        <label class="setting"><ha-icon icon="mdi:music-note"></ha-icon><span>Playback source<small class="bothInfo" hidden>Spotify has priority</small></span>
+          <select class="source"><option>Home Assistant</option><option>Spotify</option><option value="both">Both</option></select>
+        </label>
+        <button class="setting chooseSpotify" aria-haspopup="dialog">
+          <ha-icon icon="mdi:spotify"></ha-icon><span>Spotify<small class="spotifyStatus"></small></span><ha-icon icon="mdi:chevron-right"></ha-icon>
+        </button>
+        <small class="notice" role="status"></small>
+        <dialog class="picker" aria-labelledby="player-title">
+          <div class="row"><h2 id="player-title">Media players</h2><small class="total"></small></div>
+          <label class="search"><ha-icon icon="mdi:magnify"></ha-icon><input type="search" aria-label="Search players" placeholder="Search players" autofocus></label>
+          <label class="chip"><input class="filter" type="checkbox">Music Assistant only</label>
+          <div class="players"></div>
+          <small class="warning" role="status"></small>
+          <div class="actions"><button class="undoPlayers">Cancel</button><button class="savePlayers">Save</button></div>
+        </dialog>
+        <dialog class="spotify" aria-labelledby="spotify-title">
+          <h2 id="spotify-title">Spotify</h2>
+          <p>Connect Spotify directly to your panel. You can also choose a Home Assistant Spotify player under Media players.</p>
+          <a href="https://phantomoffkanagawa.github.io/now-playing/install/#spotify" target="_blank" rel="noopener noreferrer">Get a Spotify sign-in ↗</a>
+          <p>Paste the setup page’s sign-in, never your password or client secret. Home Assistant may keep it in action history. Use USB for a private transfer.</p>
+          <input type="password" aria-label="Spotify sign-in" placeholder="Paste Spotify sign-in" autocomplete="off" spellcheck="false" autocapitalize="none">
+          <small class="loginError" role="alert"></small>
+          <div class="actions"><button class="forget">Forget</button><button class="cancelLogin">Cancel</button><button class="connect">Sign in</button></div>
+        </dialog>
+      </details>
       <footer><button data-reset="yes">Reset preview</button><button class="apply" data-apply="yes"></button></footer>
       <div class="status" role="status"></div></ha-card>`;
+    this.mountPlayers();
     const strip=this.root.querySelector('.strip');
     strip.addEventListener('scroll',()=>{if(strip.clientWidth)this.positions[this.tab]=strip.scrollLeft});
     const observer=new ResizeObserver(()=>{
