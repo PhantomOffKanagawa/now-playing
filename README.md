@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="https://phantomoffkanagawa.github.io/now-playing/"><img src="docs/media/banner.png" alt="The panel three ways: a cover with the title passing along the bottom, the same cover paused with the time over it, and the clock alone" width="100%"></a>
+  <a href="https://nowplaying.spooo.ky/"><img src="docs/media/banner.png" alt="The panel three ways: a cover with the title passing along the bottom, the same cover paused with the time over it, and the clock alone" width="100%"></a>
 </p>
 
 <p align="center">
@@ -14,8 +14,8 @@
 </p>
 
 <p align="center">
-  <a href="https://phantomoffkanagawa.github.io/now-playing/"><img src="docs/media/btn-what.png" alt="What it is" width="200"></a>
-  <a href="https://phantomoffkanagawa.github.io/now-playing/install/"><img src="docs/media/btn-install.png" alt="Install it" width="200"></a>
+  <a href="https://nowplaying.spooo.ky/"><img src="docs/media/btn-what.png" alt="What it is" width="200"></a>
+  <a href="https://nowplaying.spooo.ky/install/"><img src="docs/media/btn-install.png" alt="Install it" width="200"></a>
   <a href="docs/SPOTIFY.md"><img src="docs/media/btn-spotify.png" alt="Spotify" width="200"></a>
 </p>
 
@@ -32,7 +32,7 @@ Not made by or affiliated with Spotify or Pimoroni.
 1. **Download** `now-playing-cosmic-unicorn.uf2` from the [latest release](https://github.com/PhantomOffKanagawa/now-playing/releases/latest).
 2. **Hold BOOTSEL** on the back of the panel's Pico W while you plug in the USB cable. A drive called `RPI-RP2` appears; **drag the file onto it.**
    The panel restarts with Now Playing.
-3. **Wi-Fi.** On the [install page](https://phantomoffkanagawa.github.io/now-playing/install/) with the panel still on the cable, in Chrome or
+3. **Wi-Fi.** On the [install page](https://nowplaying.spooo.ky/install/) with the panel still on the cable, in Chrome or
    Edge; or join the network **Now Playing** that the panel opens (its LEDs show the password and a QR code that joins it) and choose your
    network on the page that opens.
 4. **Home Assistant** finds the panel by itself (Settings > Devices & services > Discovered: ESPHome). Add it; it asks which player to follow.
@@ -67,7 +67,7 @@ Wi-Fi network with Home Assistant on it, or a Spotify account (Premium for the a
 
 [Add Now Playing Card to Home Assistant Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=PhantomOffKanagawa&repository=now-playing&category=plugin). Download the card, refresh your browser, then edit your dashboard and choose **Add card → Now Playing Card**. A single panel is detected automatically.
 
-[Try all 21 faces in your browser](https://phantomoffkanagawa.github.io/now-playing/#clocks) or [download Now Playing Card for Home Assistant](https://github.com/PhantomOffKanagawa/now-playing/releases/latest/download/now-playing-clock.js).
+[Try all 21 faces in your browser](https://nowplaying.spooo.ky/#clocks) or [download Now Playing Card for Home Assistant](https://github.com/PhantomOffKanagawa/now-playing/releases/latest/download/now-playing-clock.js).
 
 ![Prism, Sunset and Disco rendered by the firmware](docs/media/retro-clocks.png)
 

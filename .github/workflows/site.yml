@@ -1,4 +1,4 @@
-# Builds the setup site and publishes it on GitHub Pages, at https://<owner>.github.io/<repository>/. Its callback/ page is the redirect URI
+# Builds the setup site and publishes it on GitHub Pages, at https://nowplaying.spooo.ky/. Its callback/ page is the redirect URI
 # that goes into the Spotify app (docs/SPOTIFY.md). Needs once, in the repository's settings: Pages > Source: GitHub Actions.
 # The sister file .forgejo/workflows/site.yml publishes the same site on the cluster's git-pages. Actions are pinned to commits.
 name: site
@@ -27,8 +27,7 @@ jobs:
           node-version: 22
       - name: Build
         run: |
-          owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]'); name=${GITHUB_REPOSITORY#*/}
-          node site/build.mjs --public --address "https://$owner.github.io/$name/" --downloads "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/"
+          node site/build.mjs --public --downloads "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/"
           node --test test/site.test.mjs
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
