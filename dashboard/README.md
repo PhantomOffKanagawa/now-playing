@@ -45,7 +45,7 @@ Open **Media players** to search by name or entity ID and choose up to four. **M
 
 **Playback source** changes immediately. Choose **Home Assistant**, **Spotify**, or **Both** for Spotify while it plays and Home Assistant otherwise. A Spotify player managed by Home Assistant can be selected like any other player.
 
-For direct Spotify access, open **Spotify**, choose **Get a Spotify sign-in** and paste the complete sign-in from the [setup page](https://phantomoffkanagawa.github.io/now-playing/install/#spotify). Signing in switches a Home Assistant-only panel to Both. The card clears the field and keeps the credential out of dashboard configuration. Home Assistant may retain action data. [USB setup](../docs/SPOTIFY.md) avoids sending the credential through Home Assistant. **Forget** removes the saved sign-in from the panel after confirmation.
+For direct Spotify access, open **Spotify**, choose **Get a Spotify sign-in** and paste the complete sign-in from the [setup page](https://nowplaying.spooo.ky/install/#spotify). Signing in switches a Home Assistant-only panel to Both. The card clears the field and keeps the credential out of dashboard configuration. Home Assistant may retain action data. [USB setup](../docs/SPOTIFY.md) avoids sending the credential through Home Assistant. **Forget** removes the saved sign-in from the panel after confirmation.
 
 ## Build and test
 

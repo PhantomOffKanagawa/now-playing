@@ -21,7 +21,7 @@ it('the site builds for its address: a welcome page, the install page, the callb
     const r = build({ address: 'https://example.com/np/' }, dir), index = readFileSync(join(dir, 'install/index.html'), 'utf8'), cb = readFileSync(join(dir, 'callback/index.html'), 'utf8'), home = readFileSync(join(dir, 'index.html'), 'utf8');
     assert.ok(!/\{\{[\w:.-]+\}\}/.test(index + cb + home), 'a placeholder was left');
     assert.ok(home.includes('href="install/"') && home.includes('href="install/#spotify"') && home.includes('href="https://git.spooo.ky/PhantomOffKanagawa/now-playing"') && home.match(/<figure/g).length === 4 && home.includes('pictures/cover-title.png'), 'the welcome page: the way to the install page and its Spotify step, the source, four pictures');
-    assert.ok(home.includes('<title>Now Playing: the cover of what plays') && home.includes('src="clocks.js?v=') && !home.includes('src="app.js') && !home.includes('id="connect"'), 'the welcome page previews clocks and leaves USB to the install page');
+    assert.ok(home.includes('<title>Now Playing: the cover of what plays') && /src="clocks\.[a-f0-9]{10}\.js"/.test(home) && !home.includes('src="app.js') && !home.includes('id="connect"'), 'the welcome page previews clocks and leaves USB to the install page');
     assert.ok(home.includes('download="now-playing-clock.js"') && home.includes('id="clock-demo"'));
     const card = readFileSync(join(dir, 'now-playing-clock.js'), 'utf8');
     assert.ok(card.includes("customElements.define('now-playing-clock'") && !card.includes('__WASM__'));
@@ -38,7 +38,7 @@ it('the site builds for its address: a welcome page, the install page, the callb
     assert.ok(index.indexOf('id="connect"') > index.indexOf('id="connect-step"') && index.indexOf('id="wifi"') < index.indexOf('<h4>With a phone'), 'the USB connection and the Wi-Fi form live in step 4');
     assert.ok(!/Tuneshine|\/spotify\b|127\.0\.0\.1|showDirectoryPicker|Choose the \.uf2/.test(index), 'nothing about the panel\'s own Spotify page, the old hop or the copy widget');
     assert.ok(cb.includes('data-callback="https://example.com/np/callback/"') && cb.includes('href="../install/#spotify"'), 'the callback page knows the redirect URI and the way back');
-    assert.ok(index.includes('href="../styles.css?v=') && index.includes('src="../app.js?v=') && index.includes('href="../"'), 'the install page lives one folder down and finds its files and the welcome page');
+    assert.ok(/src="\.\.\/app\.[a-f0-9]{10}\.js"/.test(index) && index.includes('href="../"'), 'the install page lives one folder down and finds its files and the welcome page');
     for (const [page, text] of [['', home], ['install/', index], ['callback/', cb]])
       for (const m of text.matchAll(/(?:href|src)="([^"#:]+)"/g)) { const f = join(dir, page, m[1].endsWith('/') ? m[1] + 'index.html' : m[1].split('?')[0]); assert.ok(existsSync(f), `${page || 'index'} names ${m[1]}, which is not there`); }
     for (const f of ['app.js', 'link.js', 'panel.js', 'improv.js', 'spotify.js', 'status.js', 'settings.js', 'text.js', 'callback/page.js', 'sw.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/maskable-512.png', 'icons/icon.svg']) assert.ok(r.files.includes(f), f);
@@ -52,8 +52,17 @@ it('the site builds for its address: a welcome page, the install page, the callb
     assert.ok(page.includes('../spotify.js') && page.includes("location.replace('../install/#spotify')") && !/http:\/\/\$\{|spotify\/callback|homeHost|console\./.test(page), 'the callback page trades the code and comes back here; it never sends the browser to the panel');
     assert.ok(app.includes("set('spotify_sign-in'") && !/console\.(log|info)/.test(app), 'the page hands the sign-in to the panel over USB');
     const sw = readFileSync(join(dir, 'sw.js'), 'utf8'); assert.ok(!sw.match(/FILES = .*callback/) && sw.includes('"install/index.html"') && sw.includes('"pictures/cover-title.png"'), 'the callback page is never cached; the install page and the pictures are');
-    const pub = build({ address: 'https://example.com/np/', downloads: 'https://github.com/PhantomOffKanagawa/now-playing/releases/latest/download/', public: true }, dir);
+    const pub = build({ downloads: 'https://github.com/PhantomOffKanagawa/now-playing/releases/latest/download/', public: true }, dir);
     const pubIndex = readFileSync(join(dir, 'install/index.html'), 'utf8'), pubHome = readFileSync(join(dir, 'index.html'), 'utf8');
+    const pubCallback = readFileSync(join(dir, 'callback/index.html'), 'utf8');
+    const redirect = 'https://nowplaying.spooo.ky/callback/';
+    assert.ok(pubIndex.includes(`<code id="redirect">${redirect}</code>`));
+    assert.ok(pubCallback.includes(`data-callback="${redirect}"`));
+    assert.ok(card.includes('https://nowplaying.spooo.ky/install/#spotify'));
+    for (const html of [pubIndex, pubCallback, pubHome]) {
+      assert.match(html, /styles\.[a-f0-9]{10}\.css"/);
+      assert.doesNotMatch(html, /\.(css|js)\?v=/);
+    }
     assert.ok(!pubIndex.includes('private for now') && pubIndex.includes('href="https://github.com/PhantomOffKanagawa/now-playing/releases/latest/download/now-playing-cosmic-unicorn.uf2"') && pubHome.includes('href="https://github.com/PhantomOffKanagawa/now-playing"') && pub.values.repository.startsWith('https://github.com/'), 'built --public for GitHub: no note about signing in, and every link goes to GitHub');
   } finally { rmSync(dir, { recursive: true, force: true }); }
   assert.throws(() => values({ address: 'https://example.com/np' })); assert.throws(() => values({ address: 'javascript:alert(1)/' }));

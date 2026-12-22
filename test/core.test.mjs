@@ -101,7 +101,7 @@ it('releases come from the workflows alone, with the four files of the build: th
   assert.match(publish, /if \[ -z "\$KEY" \]; then .*exit 1;/);
   assert.match(publish, /VERSION: \$\{\{ needs\.check\.outputs\.version \}\}/);
   const pages = readFileSync(join(root, '.github/workflows/site.yml'), 'utf8');
-  assert.match(pages, /--public --address "https:\/\/\$owner\.github\.io\/\$name\/"/); assert.match(pages, /deploy-pages@[0-9a-f]{40}/);
+  assert.match(pages, /node site\/build\.mjs --public --downloads/); assert.match(pages, /deploy-pages@[0-9a-f]{40}/);
   assert.match(flow, /runs-on: docker/); assert.match(flow, /image: node:22-bookworm/); assert.match(flow, /uses: https:\/\/code\.forgejo\.org\/actions\/checkout@v4/);
   assert.match(flow, /\$API\/releases\/\$id\/assets\?name=\$f/); assert.doesNotMatch(flow, /\bgh /);
   for (const f of ['uf2', 'bin.gz', 'bin.gz.md5', 'json']) assert.ok(flow.includes(`now-playing-cosmic-unicorn.${f} `) || flow.includes(`now-playing-cosmic-unicorn.${f};`), f);

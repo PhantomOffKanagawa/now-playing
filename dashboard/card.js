@@ -582,7 +582,7 @@ class PanelClock extends HTMLElement {
         <dialog class="spotify" aria-labelledby="spotify-title">
           <h2 id="spotify-title">Spotify</h2>
           <p>Connect Spotify directly to your panel. You can also choose a Home Assistant Spotify player under Media players.</p>
-          <a href="https://phantomoffkanagawa.github.io/now-playing/install/#spotify" target="_blank" rel="noopener noreferrer">Get a Spotify sign-in ↗</a>
+          <a href="https://nowplaying.spooo.ky/install/#spotify" target="_blank" rel="noopener noreferrer">Get a Spotify sign-in ↗</a>
           <p>Paste the setup page’s sign-in, never your password or client secret. Home Assistant may keep it in action history. Use USB for a private transfer.</p>
           <input type="password" aria-label="Spotify sign-in" placeholder="Paste Spotify sign-in" autocomplete="off" spellcheck="false" autocapitalize="none">
           <small class="loginError" role="alert"></small>

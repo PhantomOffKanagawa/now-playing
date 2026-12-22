@@ -13,9 +13,9 @@ Home Assistant's own Spotify integration still works as before: choose its `medi
 1. Open [Spotify's developer dashboard](https://developer.spotify.com/dashboard) and sign in. **The account that makes the app needs Spotify
    Premium** (since February 2026). Apps start in the *Personal* tier, which is all a panel needs.
 2. **Create app**: any name and description, tick **Web API**.
-3. Under **Redirect URIs**, add the setup site's callback page exactly, with its trailing slash: `<the site's address>callback/`, such as
-   `https://example.com/now-playing/callback/`. The site shows it with a Copy button. When the site moves (from the cluster's git-pages to
-   GitHub Pages, say), add the new address too: Spotify sends the browser only to an address on this list.
+3. Under **Redirect URIs**, add `https://nowplaying.spooo.ky/callback/` including the trailing slash.
+   If you registered the old GitHub Pages URL, add the new one before signing in again.
+   For a self-hosted setup, copy the redirect URI shown on your own install page.
 4. Copy the app's **Client ID** (32 hex digits) from its settings. The client secret is not needed: the panel uses PKCE.
 5. Other people's accounts (up to five in the Personal tier): add each under **User Management** with their name and Spotify e-mail. The
    owner's own account works without this.
