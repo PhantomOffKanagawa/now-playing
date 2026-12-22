@@ -157,8 +157,7 @@ Linux or macOS with Node 20.11 or newer, git, Python 3 and g++. Run `npm install
 | `npm run release` | The four files of a release, checked, in `build/release-<version>`. |
 | `python3 scripts/media.py` | The pictures of this README and of the welcome page, from renders of the panel's own code. |
 
-The tests run on GitHub for every push and pull request (`.github/workflows/test.yml`). A rise of the version in `package.json` on `main` is a
-release: `.github/workflows/release.yml` builds, signs and publishes it, and `.github/workflows/site.yml` publishes the site on GitHub Pages
+The tests run on GitHub for every push and pull request (`.github/workflows/test.yml`). When the version in `package.json` goes up on `main`, the [release workflow](.github/workflows/release.yml) runs the tests and waits for [owner approval](docs/UPDATES.md#making-a-release) before building, signing and publishing. The site deploys separately on GitHub Pages
 (set Settings > Pages > Source to "GitHub Actions" once). The same workflows under `.forgejo/` serve a Forgejo of our own.
 
 ```

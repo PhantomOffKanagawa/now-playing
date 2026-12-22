@@ -92,7 +92,14 @@ it('releases come from the workflows alone, with the four files of the build: th
   assert.match(hub, /gh release create "v\$VERSION"/); assert.match(hub, /releases\/latest\/download\/now-playing-cosmic-unicorn\.json/, 'panels from GitHub look at GitHub');
   for (const f of ['uf2', 'bin.gz', 'bin.gz.md5', 'json']) assert.ok(hub.includes(`now-playing-cosmic-unicorn.${f}"`), f);
   for (const use of hub.match(/uses: .*/g)) assert.match(use, /@[0-9a-f]{40} # v\d/, 'pinned to a commit: ' + use);
-  assert.match(hub, /No secret UPDATE_KEY: this release is built unsigned/);
+  const [check, publish] = hub.split('\n  release:\n');
+  assert.match(check, /github.ref == 'refs\/heads\/main'/);
+  assert.match(check, /npm test/);
+  assert.doesNotMatch(check, /contents: write|secrets\.UPDATE_KEY|gh release create/);
+  assert.match(publish, /needs: check[\s\S]+needs\.check\.outputs\.wanted == 'true'[\s\S]+environment: release/);
+  assert.match(publish, /contents: write[\s\S]+secrets\.UPDATE_KEY/);
+  assert.match(publish, /if \[ -z "\$KEY" \]; then .*exit 1;/);
+  assert.match(publish, /VERSION: \$\{\{ needs\.check\.outputs\.version \}\}/);
   const pages = readFileSync(join(root, '.github/workflows/site.yml'), 'utf8');
   assert.match(pages, /--public --address "https:\/\/\$owner\.github\.io\/\$name\/"/); assert.match(pages, /deploy-pages@[0-9a-f]{40}/);
   assert.match(flow, /runs-on: docker/); assert.match(flow, /image: node:22-bookworm/); assert.match(flow, /uses: https:\/\/code\.forgejo\.org\/actions\/checkout@v4/);

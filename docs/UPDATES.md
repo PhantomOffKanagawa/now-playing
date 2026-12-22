@@ -48,18 +48,17 @@ looks every six hours, and Home Assistant shows the entity "Update" with an Inst
 
 ## Making a release
 
-1. Raise the version in `package.json` (`npm version patch --no-git-tag-version`) and push to `main`.
-2. The workflow sees a version without a release, builds the firmware (`npm run release`), runs the tests, makes the tag `v<version>` on that
-   commit and the release with its files: with `gh` on GitHub, through the API with the job's token on Forgejo. A version that is released
-   already does nothing; a version lower than the newest stops with an error.
-3. Nothing else makes releases: there are no tags by hand.
+1. Raise the version with `npm version patch --no-git-tag-version` and submit a pull request to `main`. The owner reviews changes to the package files and GitHub workflows.
+2. After merge, the GitHub release workflow checks the version and runs tests with read-only access. An existing release needs no approval. A lower version stops the workflow.
+3. Open **Actions → release → Review deployments** and approve the **release** environment. The job builds and signs that commit, runs the tests again, then creates its tag and publishes the firmware and Clock Studio together. A missing signing key stops publication.
+4. The GitHub environment allows deployments from the `main` branch only. It requires approval from `@PhantomOffKanagawa`, who can approve their own runs. Keep this protection in repository settings. Forgejo has its own workflow.
 
 On GitHub the workflow runs on `ubuntu-24.04`; on Forgejo it needs the runner with the label `docker` (it runs in `node:22-bookworm` and
 installs Python, pigz, git, curl and g++). The first run fetches ESPHome and its compilers (about 1.4 GB) and keeps them in the Actions cache.
 
-Optional secrets (Settings > Secrets and variables > Actions on GitHub; Settings > Actions > Secrets on Forgejo):
+### Signing credentials
 
-- `UPDATE_KEY`: the whole text of `private/update-key.pem`. Without it the release is built **unsigned**, and its notes say so in bold.
+- `UPDATE_KEY`: the whole text of `private/update-key.pem`. Required on GitHub. Prefer a secret scoped to the **release** environment. On Forgejo the key is optional and a missing key produces an unsigned release.
 - `RELEASE_TOKEN` (Forgejo only): a token with write access to the repository, if the job's own token may not create releases.
 
 `npm run release -- --check` checks files in `build/` the way the workflow does: the four files belong together, the manifest names the

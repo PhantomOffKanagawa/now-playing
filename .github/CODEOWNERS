@@ -1,0 +1,5 @@
+# A rise of the version in package.json is a release (.github/workflows/release.yml), and the workflows decide what a
+# release is: changes to either wait for the owner.
+/package.json       @PhantomOffKanagawa
+/package-lock.json  @PhantomOffKanagawa
+/.github/           @PhantomOffKanagawa
