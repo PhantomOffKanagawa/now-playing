@@ -319,7 +319,12 @@ void ArtPanel::update_address(const std::string &address) {
 }
 void ArtPanel::look_for_newer() {
 #ifdef USE_UPDATE
-  if (!newer_ || kept_text("updates").empty() || !network::is_connected() || fetch_->busy() || spotify_busy()) return;
+  const std::string at = kept_text("updates");
+  if (!newer_ || at.empty()) { check_status = "Update address not set"; return; }
+  if (!network::is_connected()) { check_status = "Check failed: Wi-Fi disconnected"; return; }
+  if (newer_->state == update::UPDATE_STATE_INSTALLING) { check_status = "Installing"; return; }
+  if (fetch_->busy() || spotify_busy()) { check_status = "Media busy: try again"; return; }
+  check_status = "Checking";
   spotify_release();  // the connection kept open to Spotify goes first: the look needs its memory (an encrypted connection of its own)
   newer_->update();
 #endif

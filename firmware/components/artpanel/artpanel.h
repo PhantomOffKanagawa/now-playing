@@ -61,6 +61,7 @@ class ArtPanel : public Component, public Panel {
   void settings_page(web_server::WebServer *page);
   void updates(http_request::HttpRequestUpdate *entity) { newer_ = entity; }
   void update_address(const std::string &address);
+  std::string check_status = "Not checked yet";
   void look_for_newer();
 
   // ---- for the sensors in panel.yaml

@@ -76,7 +76,8 @@ http_request: # ESPHome cannot check certificates on this chip: what protects an
   follow_redirects: true
   redirect_limit: 5
 update:
-  - { platform: http_request, id: newer, name: Update, source: http://update.invalid/none.json, update_interval: never } # the address is the text Update address; when to look: see interval
+  - { platform: artpanel, id: firmware_update, name: Update, panel: np, transport: newer }
+  - { platform: http_request, id: newer, internal: true, name: Firmware transport, source: http://update.invalid/none.json, update_interval: never } # the address is the text Update address; when to look: see interval
 wifi:
   reboot_timeout: 0s
   power_save_mode: none # asleep, the chip misses answers and drops out
@@ -155,6 +156,7 @@ switch:
   - { platform: template, id: local_api, name: Local API, icon: mdi:api, optimistic: true, restore_mode: DISABLED, entity_category: config, turn_on_action: { lambda: 'id(np).keep("local-api", 1);' }, turn_off_action: { lambda: 'id(np).keep("local-api", 0);' } }
 
 button:
+  - { platform: template, name: Check for updates, icon: mdi:update, entity_category: config, on_press: { lambda: 'id(firmware_update).check();' } }
   - { platform: template, name: Show title, icon: mdi:text-short, on_press: { lambda: 'id(np).show_title();' } }
   - { platform: template, name: Forget Spotify, icon: mdi:account-remove, entity_category: config, on_press: { lambda: 'id(np).spotify_forget();' } }
   - { platform: template, name: Forget idle picture, icon: mdi:image-remove, entity_category: config, on_press: { lambda: 'id(np).forget_idle();' } }
@@ -184,6 +186,7 @@ sensor:
   - { platform: template, name: Restarts after standing still, icon: mdi:snowflake-alert, state_class: total_increasing, accuracy_decimals: 0, entity_category: diagnostic, disabled_by_default: true, update_interval: 60s, lambda: 'return id(np).freezes();' }
   - { platform: wifi_signal, name: Wi-Fi signal, entity_category: diagnostic, update_interval: 60s }
 text_sensor:
+  - { platform: template, name: Firmware check, icon: mdi:update, entity_category: diagnostic, update_interval: 2s, lambda: 'return id(firmware_update).diagnostic();', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
   - { platform: template, name: Playback state, update_interval: 2s, lambda: 'return id(np).now().value[artpanel::STATE];', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
   - { platform: template, name: Track album, update_interval: 2s, lambda: 'return id(np).now().value[artpanel::ALBUM];', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
   - { platform: template, name: Track artist, update_interval: 2s, lambda: 'return id(np).now().value[artpanel::ARTIST];', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
