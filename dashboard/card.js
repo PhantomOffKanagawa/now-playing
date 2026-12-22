@@ -168,7 +168,7 @@ class PanelClock extends HTMLElement {
     const camera=config.camera??(config.prefix?'camera.now_playing_panel':null);
     if(!prefix||!/^[a-z0-9_]+$/.test(prefix)){
       this.entityPrefix=null; this.signature=null; this.draft={};
-      this.root.innerHTML='<ha-card style="padding:18px">Clock Studio · Choose the panel’s Clock face entity in the card editor.</ha-card>';
+      this.root.innerHTML='<ha-card style="padding:18px">Now Playing · Choose the panel’s Clock face entity in the card editor.</ha-card>';
       return;
     }
     if(this.entityPrefix===prefix&&this.camera===camera)return;
@@ -224,7 +224,7 @@ class PanelClock extends HTMLElement {
     for(const k of keys) if(this.draft[k]===state[k]) delete this.draft[k];
     if(!faces.includes(state.idle)||!faces.includes(state.cover)||!layouts.includes(state.layout)||!layouts.includes(state.coverLayout)||
       !backdrops.includes(state.backdrop)||!Object.hasOwn(colors,state.color)||!['on','off'].includes(state.hours)||!['on','off'].includes(state.always)){
-      this.root.innerHTML='<ha-card style="padding:18px">Clock studio · Waiting for the panel. Check the entity prefix and firmware version.</ha-card>';
+      this.root.innerHTML='<ha-card style="padding:18px">Now Playing · Waiting for the panel. Check the entity prefix and firmware version.</ha-card>';
       return;
     }
     this.render();
@@ -518,7 +518,7 @@ class PanelClock extends HTMLElement {
     const select=(k,label,options)=>`<label class="row">${label}<select data-key="${k}">${options.map(x=>`<option value="${x}">${title(x)}</option>`).join('')}</select></label>`;
     const toggle=(k,label)=>`<label class="row">${label}<input type="checkbox" role="switch" data-key="${k}"></label>`;
     this.root.innerHTML=`<style>${style}</style><ha-card>
-      <header><div class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20m0 2a8 8 0 1 1 0 16 8 8 0 1 1 0-16" fill-rule="evenodd"/><path d="M11 6h2v5.5l4 2.5-1 1.7-5-3.2z"/></svg><h2>Clock Studio</h2></div>
+      <header><div class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20m0 2a8 8 0 1 1 0 16 8 8 0 1 1 0-16" fill-rule="evenodd"/><path d="M11 6h2v5.5l4 2.5-1 1.7-5-3.2z"/></svg><h2>Now Playing</h2></div>
       <div class="tabs">${button('tab','idle')}${button('tab','cover')}</div></header>
       <div class="playing">
         <button class="camera" data-camera="yes" aria-label="Open panel camera"><img class="snapshot" alt="Panel snapshot"></button>
@@ -635,8 +635,8 @@ if(!customElements.get('now-playing-clock')){
   customElements.define('now-playing-clock',PanelClock);
   window.customCards=window.customCards||[];
   window.customCards.push({
-    type:'now-playing-clock',name:'Clock Studio for Now Playing',
-    description:'Preview clocks, adjust the LED panel and follow the current track.',
+    type:'now-playing-clock',name:'Now Playing Card',
+    description:'See what’s playing, control playback and customize the panel’s clocks and display.',
     documentationURL:'https://github.com/PhantomOffKanagawa/now-playing/tree/main/dashboard',
   });
 }

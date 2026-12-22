@@ -55,7 +55,7 @@ Wi-Fi network with Home Assistant on it, or a Spotify account (Premium for the a
 | **Covers decoded on the panel** | JPEG (decoded at 1/2, 1/4 or 1/8 of its size while it is read), PNG and GIF, shrunk by area in linear light and tuned for LEDs (saturation, a floor for the dimmest steps, white balance), on a chip with 264 KB of memory. The LEDs keep moving while a cover loads. |
 | **Clock faces** | Choose from 21 faces for idle and over the cover, including [Prism, Sunset and Disco](docs/media/retro-clocks.png), digital and analog clocks, and [11 illustrated faces](docs/media/clock-gallery.png). |
 | **Clock layout** | Every face has an original design plus [Large, Stacked, Bar and With date](docs/media/clock-layouts.png). Idle and cover layouts are independent. |
-| **[Clock studio](dashboard/README.md)** | Preview and apply clock settings in Home Assistant. Daylight follows the Sun integration and Lunar shows the phase from the Moon integration. |
+| **[Now Playing Card](dashboard/README.md)** | Preview and apply clock settings in Home Assistant. Daylight follows the Sun integration and Lunar shows the phase from the Moon integration. |
 | **Idle screen** | The clock, a picture or animated GIF you upload (kept on the panel, up to 48 frames), the last cover dimmed, or dark. |
 | **Title and progress** | Title and artist pass once along the bottom when the track changes, and a progress bar; both optional. |
 | **Night and brightness** | Night mode by the clock, by the room's light (the panel's own sensor), or both: dim, a clock, or dark. Auto brightness follows the room. |
@@ -63,15 +63,15 @@ Wi-Fi network with Home Assistant on it, or a Spotify account (Premium for the a
 | **A local API** | Push a picture (now, or as the idle picture), show a picture from an address, set the brightness or choose the player: an [OpenAPI description](docs/openapi.json) and an upload page at `/image`. |
 | **No app** | Wi-Fi over USB from a browser, or with the panel's own network and a QR code on its LEDs. Every setting is an entity in Home Assistant and on the panel's own web page. Holding both brightness keys erases everything after a countdown. |
 
-## Clock Studio
+## Now Playing Card
 
-[Add Clock Studio to Home Assistant Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=PhantomOffKanagawa&repository=now-playing&category=plugin). Download the card, refresh your browser, then edit your dashboard and choose **Add card → Clock Studio for Now Playing**. A single panel is detected automatically.
+[Add Now Playing Card to Home Assistant Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=PhantomOffKanagawa&repository=now-playing&category=plugin). Download the card, refresh your browser, then edit your dashboard and choose **Add card → Now Playing Card**. A single panel is detected automatically.
 
-[Try all 21 faces in your browser](https://phantomoffkanagawa.github.io/now-playing/#clocks) or [download Clock Studio for Home Assistant](https://github.com/PhantomOffKanagawa/now-playing/releases/latest/download/now-playing-clock.js).
+[Try all 21 faces in your browser](https://phantomoffkanagawa.github.io/now-playing/#clocks) or [download Now Playing Card for Home Assistant](https://github.com/PhantomOffKanagawa/now-playing/releases/latest/download/now-playing-clock.js).
 
 ![Prism, Sunset and Disco rendered by the firmware](docs/media/retro-clocks.png)
 
-Choose a face and layout for **Idle**, then switch to **Cover** to set a different clock over your music. For example, use Daylight with the date at idle and a narrow Lunar bar over album art. The bar moves up one LED when playback progress is enabled. Clock Studio groups the large, stacked, bar and corner designs under **Classic**.
+Choose a face and layout for **Idle**, then switch to **Cover** to set a different clock over your music. For example, use Daylight with the date at idle and a narrow Lunar bar over album art. The bar moves up one LED when playback progress is enabled. Now Playing Card groups the large, stacked, bar and corner designs under **Classic**.
 
 ![Daylight in Large, Stacked, Bar and With date layouts](docs/media/clock-layouts.png)
 
@@ -81,7 +81,7 @@ The card shows what the panel is playing alongside a snapshot of its LEDs. The s
 
 ## Home Assistant
 
-**Choose the players.** In Clock Studio, open **Players & Spotify → Media players**, search or filter by Music Assistant, and choose **Save**. You can also change the playback source or [connect Spotify directly](dashboard/README.md#players--spotify). For manual setup, enter up to four `media_player` entities separated by spaces. If several are playing, the panel shows the one that started most recently. The playback and volume keys target only the displayed player.
+**Choose the players.** In Now Playing Card, open **Players & Spotify → Media players**, search or filter by Music Assistant, and choose **Save**. You can also change the playback source or [connect Spotify directly](dashboard/README.md#players--spotify). For manual setup, enter up to four `media_player` entities separated by spaces. If several are playing, the panel shows the one that started most recently. The playback and volume keys target only the displayed player.
 You can set the player list in any of these ways:
 
 - In Home Assistant, on the panel's device page: the text **Media player**, such as `media_player.living_room media_player.kitchen`. (When the

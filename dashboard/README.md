@@ -1,4 +1,4 @@
-# Clock Studio
+# Now Playing Card
 
 The Home Assistant card previews the 32×32 panel with the same C++ renderer as the firmware. Clock and display changes stay in the card until **Apply to panel**. Idle and Cover each have their own face and layout. Display settings such as 24-hour time apply to both. Cover uses an example sleeve and accent color.
 
@@ -8,9 +8,9 @@ The Home Assistant card previews the 32×32 panel with the same C++ renderer as 
 
 Start with Now Playing firmware 0.4.0 or later and add the panel via ESPHome.
 
-1. [Add Clock Studio to Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=PhantomOffKanagawa&repository=now-playing&category=plugin) and confirm the custom repository. You can also add `https://github.com/PhantomOffKanagawa/now-playing` under **Custom repositories** with the **Dashboard** category.
-2. Download **Clock Studio for Now Playing**. If switching from a manual installation, remove only the old `/local/now-playing-clock.js` resource (including any version query) from **Settings → Dashboards → Resources**. Keep the Marketplace resource and your existing dashboard card.
-3. Refresh your browser. For a new card, edit your dashboard and choose **Add card → Clock Studio for Now Playing**.
+1. [Add Now Playing Card to Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=PhantomOffKanagawa&repository=now-playing&category=plugin) and confirm the custom repository. You can also add `https://github.com/PhantomOffKanagawa/now-playing` under **Custom repositories** with the **Dashboard** category.
+2. Download **Now Playing Card**. If switching from a manual installation, remove only the old `/local/now-playing-clock.js` resource (including any version query) from **Settings → Dashboards → Resources**. Keep the Marketplace resource and your existing dashboard card.
+3. Refresh your browser. For a new card, edit your dashboard and choose **Add card → Now Playing Card**.
 4. A single panel is detected automatically. For multiple panels, choose the desired panel’s **Clock face** entity. Optionally select a camera for live snapshots. Save the card.
 
 ## Manual installation

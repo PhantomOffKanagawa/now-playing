@@ -49,6 +49,10 @@ export function releaseNotes(now, signedWith) {
   const n = releaseNames();
   return [
     `${TITLE} ${now} for the Pimoroni Cosmic Unicorn.`, '',
+    ...(now === '0.4.4' ? [
+      '## Now Playing Card', '',
+      'Find **Now Playing Card** in Home Assistant Marketplace and the dashboard card picker. Existing dashboards keep their settings and resource URL.', '',
+    ] : []),
     ...(now === '0.4.2' ? [
       '## Clock Studio', '',
       '- Choose up to four Home Assistant players with search and a Music Assistant filter.',
