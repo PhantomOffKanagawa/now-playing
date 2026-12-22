@@ -49,6 +49,11 @@ export function releaseNotes(now, signedWith) {
   const n = releaseNames();
   return [
     `${TITLE} ${now} for the Pimoroni Cosmic Unicorn.`, '',
+    ...(now === '0.4.5' ? [
+      '## Spotify', '',
+      '- Open Players & Spotify → Spotify to read the full panel status. The setup link goes directly to nowplaying.spooo.ky.',
+      '- The panel reports DNS failures separately and starts a fresh TLS session after a failed connection.', '',
+    ] : []),
     ...(now === '0.4.4' ? [
       '## Now Playing Card', '',
       'Find **Now Playing Card** in Home Assistant Marketplace and the dashboard card picker. Existing dashboards keep their settings and resource URL.', '',

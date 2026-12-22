@@ -122,6 +122,7 @@ footer{padding:13px 16px 10px}.apply{flex:1;min-height:42px}.apply:not(:disabled
 .players label:has(:disabled){color:var(--muted);cursor:default}
 .sources a{color:var(--accent)}
 .sources p{margin:0}
+.sources .spotifyDetail{overflow-wrap:anywhere;color:var(--text)}
 .sources .actions{display:flex;justify-content:flex-end;gap:4px;align-items:center;flex-wrap:wrap}
 .sources .actions button{border-radius:24px;padding:8px 16px;background:none;font-weight:500}
 .sources .actions .forget{margin-right:auto;color:var(--error-color,#c33);padding-inline:6px}
@@ -440,7 +441,11 @@ class PanelClock extends HTMLElement {
       mode.value=state(source)||'';
       find('.bothInfo').hidden=mode.value!=='both';
       const status=state(id('sensor','spotify'));
-      find('.spotifyStatus').textContent=status?title(status):'Connect account';
+      const message=status?title(status):'Connect account';
+      find('.spotifyStatus').textContent=message;
+      find('.spotifyStatus').title=message;
+      const detail=find('.spotifyDetail');
+      if(detail.textContent!==message)detail.textContent=message;
       find('.forget').hidden=!online(forget)||['not signed in','not started'].includes(status);
       secret.disabled=find('.connect').disabled=busy||!online(login);
       find('.forget').disabled=busy||!online(forget);
@@ -581,6 +586,7 @@ class PanelClock extends HTMLElement {
         </dialog>
         <dialog class="spotify" aria-labelledby="spotify-title">
           <h2 id="spotify-title">Spotify</h2>
+          <p class="spotifyDetail" role="status"></p>
           <p>Connect Spotify directly to your panel. You can also choose a Home Assistant Spotify player under Media players.</p>
           <a href="https://nowplaying.spooo.ky/install/#spotify" target="_blank" rel="noopener noreferrer">Get a Spotify sign-in ↗</a>
           <p>Paste the setup page’s sign-in, never your password or client secret. Home Assistant may keep it in action history. Use USB for a private transfer.</p>

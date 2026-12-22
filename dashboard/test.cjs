@@ -140,6 +140,15 @@ await p.selectOption('.source','both');
 assert.deepEqual(await p.evaluate(()=>actions[1]),['select','select_option',{entity_id:'select.now_playing_example_source',option:'both'}]);
 await p.click('.chooseSpotify');
 const field=p.locator('.sources input[type=password]');
+assert.equal(await p.locator('.spotify a').getAttribute('href'),'https://nowplaying.spooo.ky/install/#spotify');
+const failure='Could not reach accounts.spotify.com:443. Check the panel’s internet access. Retrying automatically.';
+await p.evaluate(message=>{
+  const c=document.querySelector('now-playing-clock');
+  c.h.states['sensor.now_playing_example_spotify'].state=message;
+  c.hass=c.h;
+},failure);
+assert.equal(await p.locator('.spotifyDetail').textContent(),failure);
+assert(await p.locator('.spotifyDetail').evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.clientHeight>20));
 await field.fill('discard');
 await p.keyboard.press('Escape');
 await p.click('.chooseSpotify');
