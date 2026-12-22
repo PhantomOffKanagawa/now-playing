@@ -11,7 +11,7 @@ import { clockCard } from '../dashboard/bundle.mjs';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { extname, join, normalize, relative } from 'node:path';
+import { dirname, extname, join, normalize, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { FILE, FORGEJO, GITHUB, LATEST, REPOSITORY, root, version } from '../scripts/project.mjs';
 import { check, forBrowser, place } from './text.mjs';
@@ -36,6 +36,21 @@ const textScript = (doc, used) => `<script>globalThis.NP_TEXT=${JSON.stringify(f
 const asset = (path, mark) => path.replace(/\.(js|css)$/, `.${mark}.$1`);
 const stamp = (text, f, mark) => !/\.(html|js)$/.test(f) ? text
   : text.replace(/((?:href|src)="|from ['"]|import\(['"])(\.{0,2}\/?[\w./-]+\.(?:css|js))(?=['"])/g, (all, lead, path) => /^(\/\/|https?:)/.test(path) ? all : `${lead}${asset(path, mark)}`);
+// Setup must work even when secondary requests stall. Embed the static module
+// tree as data URLs, keeping native module scopes and shared imports intact.
+function inlineModule(file) {
+  return readFileSync(file, 'utf8').replace(/^(import .*? from )['"](\.{1,2}\/[^'"]+\.js)['"]/gm, (_, prefix, path) => {
+    const source = inlineModule(join(dirname(file), path));
+    return `${prefix}'data:text/javascript;base64,${Buffer.from(source).toString('base64')}'`;
+  });
+}
+
+function standalone(html, file) {
+  return html.replace('<link rel="stylesheet" href="../styles.css">', () => `<style>${readFileSync(join(SRC, 'styles.css'), 'utf8')}</style>`)
+    .replace(/<script type="module" src="([^"]+)"><\/script>/, (_, path) =>
+      `<script type="module">${inlineModule(join(SRC, dirname(file), path))}</script>`);
+}
+
 /** Every file under a folder, as paths relative to it. */
 function files(dir, base = dir) { return readdirSync(dir).flatMap(f => { const p = join(dir, f); return statSync(p).isDirectory() ? files(p, base) : [relative(base, p)]; }); }
 
@@ -56,6 +71,7 @@ export function build(options = {}, to = DIST) {
     if (f.endsWith('.html')) {
       if (v.public) text = text.replace(/[ \t]*<p class="note">\{\{t:install\.private\}\}<\/p>\n?/, '');  // the download needs no signing in
       text = place(fill(text, { ...v, ...fig, head: head(up), tail: f.startsWith('callback/') ? '' : tail(up), mark: markSvg(26), text: textScript(doc, used) }), words);
+      if (f === 'install/index.html' || f === 'callback/index.html') text = standalone(text, f);
     } else text = fill(text, v);
     // Keep stable paths for previously cached pages and direct downloads.
     writeFileSync(out, f.endsWith('.html') ? stamp(text, f, mark) : text);

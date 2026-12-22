@@ -38,7 +38,7 @@ it('the site builds for its address: a welcome page, the install page, the callb
     assert.ok(index.indexOf('id="connect"') > index.indexOf('id="connect-step"') && index.indexOf('id="wifi"') < index.indexOf('<h4>With a phone'), 'the USB connection and the Wi-Fi form live in step 4');
     assert.ok(!/Tuneshine|\/spotify\b|127\.0\.0\.1|showDirectoryPicker|Choose the \.uf2/.test(index), 'nothing about the panel\'s own Spotify page, the old hop or the copy widget');
     assert.ok(cb.includes('data-callback="https://example.com/np/callback/"') && cb.includes('href="../install/#spotify"'), 'the callback page knows the redirect URI and the way back');
-    assert.ok(/src="\.\.\/app\.[a-f0-9]{10}\.js"/.test(index) && index.includes('href="../"'), 'the install page lives one folder down and finds its files and the welcome page');
+    assert.ok(index.includes('id="spotify-form"') && index.includes('href="../"'), 'the install page lives one folder down and finds its files and the welcome page');
     for (const [page, text] of [['', home], ['install/', index], ['callback/', cb]])
       for (const m of text.matchAll(/(?:href|src)="([^"#:]+)"/g)) { const f = join(dir, page, m[1].endsWith('/') ? m[1] + 'index.html' : m[1].split('?')[0]); assert.ok(existsSync(f), `${page || 'index'} names ${m[1]}, which is not there`); }
     for (const f of ['app.js', 'link.js', 'panel.js', 'improv.js', 'spotify.js', 'status.js', 'settings.js', 'text.js', 'callback/page.js', 'sw.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/maskable-512.png', 'icons/icon.svg']) assert.ok(r.files.includes(f), f);
@@ -59,9 +59,11 @@ it('the site builds for its address: a welcome page, the install page, the callb
     assert.ok(pubIndex.includes(`<code id="redirect">${redirect}</code>`));
     assert.ok(pubCallback.includes(`data-callback="${redirect}"`));
     assert.ok(card.includes('https://nowplaying.spooo.ky/install/#spotify'));
-    for (const html of [pubIndex, pubCallback, pubHome]) {
-      assert.match(html, /styles\.[a-f0-9]{10}\.css"/);
-      assert.doesNotMatch(html, /\.(css|js)\?v=/);
+    assert.match(pubHome, /styles\.[a-f0-9]{10}\.css"/);
+    for (const html of [pubIndex, pubCallback]) {
+      assert.match(html, /<style>[^]*?<\/style>/);
+      assert.match(html, /<script type="module">[^]*?data:text\/javascript;base64,/);
+      assert.doesNotMatch(html, /rel="stylesheet"|<script[^>]+src=|^import .* from ['"]\./m);
     }
     assert.ok(!pubIndex.includes('private for now') && pubIndex.includes('href="https://github.com/PhantomOffKanagawa/now-playing/releases/latest/download/now-playing-cosmic-unicorn.uf2"') && pubHome.includes('href="https://github.com/PhantomOffKanagawa/now-playing"') && pub.values.repository.startsWith('https://github.com/'), 'built --public for GitHub: no note about signing in, and every link goes to GitHub');
   } finally { rmSync(dir, { recursive: true, force: true }); }

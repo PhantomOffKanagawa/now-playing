@@ -62,6 +62,18 @@ self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('now-playing-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url); if (r.method !== 'GET' || u.origin !== location.origin || u.pathname.includes('/callback/')) return;
+  // Give a slow setup navigation three seconds before using the offline page.
+  // Keep the network request alive to refresh the next visit.
+  if (r.mode === 'navigate' && u.pathname === new URL('install/', self.registration.scope).pathname) {
+    const key = new URL('install/index.html', self.registration.scope).href;
+    const network = fetch(r);
+    e.waitUntil(network.then(res => {
+      if (res.ok) { const copy = res.clone(); return caches.open(CACHE).then(c => c.put(key, copy)); }
+    }).catch(() => {}));
+    const fallback = async () => (await caches.match(key)) || network;
+    e.respondWith(Promise.race([network.catch(fallback), new Promise(resolve => setTimeout(resolve, 3000)).then(fallback)]));
+    return;
+  }
   if (r.mode === 'navigate') {
     e.respondWith(fetch(r).then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(r, copy)); } return res; })
       .catch(() => caches.match(r, { ignoreSearch: true }).then(m => m || caches.match(new URL('./', location).href))));
