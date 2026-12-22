@@ -184,7 +184,7 @@ Updates by themselves.
 
 The panel looks at the newest release every six hours and offers it in Home Assistant with an Install button. Updates are signed; the panel takes nothing else from the internet.
 
-## Welcome / 02 Clock Studio
+## Welcome / 02 Now Playing Card
 
 ### studio.title
 
@@ -216,7 +216,7 @@ The preview runs the firmware’s drawing code using your local time. Daylight a
 
 ### studio.description
 
-**Clock Studio** is an optional Home Assistant card. Choose separate faces and layouts for idle time and album covers. Preview changes before applying them, adjust brightness and saturation, and see the current track alongside a snapshot of the LEDs.
+**Now Playing Card** is an optional Home Assistant card. Choose separate faces and layouts for idle time and album covers. Preview changes before applying them, adjust brightness and saturation, and see the current track alongside a snapshot of the LEDs.
 
 ### studio.marketplace
 
@@ -224,7 +224,7 @@ Add to Home Assistant Marketplace
 
 ### studio.download
 
-Download Clock Studio
+Download Now Playing Card
 
 ### studio.guide
 

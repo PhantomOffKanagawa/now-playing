@@ -16,7 +16,7 @@ or a USB firmware installation to gain these controls.
 
 Releases are made by a workflow when the version in `package.json` rises on `main`, and by nothing else: on GitHub by
 `.github/workflows/release.yml` (https://github.com/PhantomOffKanagawa/now-playing/releases), on Forgejo by `.forgejo/workflows/release.yml`
-(https://git.spooo.ky/PhantomOffKanagawa/now-playing/releases). Each release has four firmware files. Starting with 0.4.0, GitHub releases also include the optional [Clock Studio card](../dashboard/README.md), `now-playing-clock.js`. Install or update the card separately from the panel.
+(https://git.spooo.ky/PhantomOffKanagawa/now-playing/releases). Each release has four firmware files. Starting with 0.4.0, GitHub releases also include the optional [Now Playing Card](../dashboard/README.md), `now-playing-clock.js`. Install or update the card separately from the panel.
 
 | File | For |
 |---|---|
@@ -62,7 +62,7 @@ looks every six hours, and Home Assistant shows the entity "Update" with an Inst
 
 1. Raise the version with `npm version patch --no-git-tag-version` and submit a pull request to `main`. The owner reviews changes to the package files and GitHub workflows.
 2. After merge, the GitHub release workflow checks the version and runs tests with read-only access. An existing release needs no approval. A lower version stops the workflow.
-3. Open **Actions → release → Review deployments** and approve the **release** environment. The job builds and signs that commit, runs the tests again, then creates its tag and publishes the firmware and Clock Studio together. A missing signing key stops publication.
+3. Open **Actions → release → Review deployments** and approve the **release** environment. The job builds and signs that commit, runs the tests again, then creates its tag and publishes the firmware and Now Playing Card together. A missing signing key stops publication.
 4. The GitHub environment allows deployments from the `main` branch only. It requires approval from `@PhantomOffKanagawa`, who can approve their own runs. Keep this protection in repository settings. Forgejo has its own workflow.
 
 On GitHub the workflow runs on `ubuntu-24.04`; on Forgejo it needs the runner with the label `docker` (it runs in `node:22-bookworm` and

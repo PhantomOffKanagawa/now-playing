@@ -32,6 +32,8 @@ const picker=await p.evaluate(()=>{
 });
 assert.deepEqual(picker,[1,'select.now_playing_example_clock_face','camera.now_playing_panel',null,null,'now_playing_example',['entity','camera']]);
 await p.waitForFunction(()=>document.querySelector('now-playing-clock').w);
+assert.equal(await p.evaluate(()=>window.customCards.find(e=>e.type==='now-playing-clock').name),require('../hacs.json').name);
+assert.equal(await p.locator('header h2').textContent(),'Now Playing');
 assert.equal(await p.locator('time').textContent(),'2:00 / 3:20');
 assert.equal(await p.locator('.tile').count(),18);
 await p.click('[data-move="1"]');

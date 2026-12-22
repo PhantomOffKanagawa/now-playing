@@ -138,7 +138,7 @@ footer{margin-top:72px;padding-top:28px;border-top:1px solid var(--line);color:v
 @media (max-width:760px){.strip{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:560px){.ov{grid-template-columns:1fr}.ov h2,.ov>:not(.ov-n){grid-column:1}.ov-n{line-height:1.6;margin-bottom:4px}.welcome .bar nav{display:flex}}
 
-/* Clock Studio sampler */
+/* Now Playing Card sampler */
 .clock-sampler{display:grid;grid-template-columns:minmax(176px,280px) minmax(224px,1fr);gap:clamp(18px,4vw,44px);align-items:center;max-width:44em}
 .clock-sampler canvas{width:100%;height:auto;border:7px solid #142126;border-radius:14px;background:#06090c}
 .clock-controls{display:grid;gap:8px}
