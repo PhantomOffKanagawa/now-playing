@@ -1,5 +1,17 @@
 # Releases and updates
 
+## Checking from Home Assistant
+
+Starting with firmware 0.4.3, open the panel’s ESPHome device and press **Check for updates**.
+The native **Update** entity’s check command follows the same path. Both use the configured
+**Update address**. The automatic six-hour check continues to run.
+
+Read **Firmware check** under Diagnostics for the result. If the check failed, **Update** can
+still show the previous result. Check Wi-Fi and the update address, then try again.
+A check never installs firmware. Choose **Install** on **Update** separately. Updating the
+Marketplace card does not change the firmware. Older panels need their existing update path
+or a USB firmware installation to gain these controls.
+
 ## Where releases are
 
 Releases are made by a workflow when the version in `package.json` rises on `main`, and by nothing else: on GitHub by

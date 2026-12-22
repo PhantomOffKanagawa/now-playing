@@ -122,6 +122,7 @@ switch **Keys control the player** on the panel turns this off; the keys then on
 | Key (event) | Every key of the panel: `play_pause`, `next`, `previous`, `show`, `sleep`, `brighter`, `darker`, `volume_up`, `volume_down`. |
 | Now playing, Last picture, Room light, Memory free, Least memory free, Pictures per second, Wi-Fi signal (sensor) | What the panel is doing, including how much memory the last cover took. |
 | Show title, Forget idle picture, Restart, Factory reset (button) | |
+| Check for updates, Firmware check | Request a firmware check in Home Assistant and read the result or error under Diagnostics. Installation is separate. |
 | Update, Update address, Updates are | Newer firmware from the Update address (a release's own address is built in), and whether updates are signed. |
 
 ## Local API
