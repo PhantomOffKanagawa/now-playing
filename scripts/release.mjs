@@ -49,6 +49,13 @@ export function releaseNotes(now, signedWith) {
   const n = releaseNames();
   return [
     `${TITLE} ${now} for the Pimoroni Cosmic Unicorn.`, '',
+    ...(now === '0.4.2' ? [
+      '## Clock Studio', '',
+      '- Choose up to four Home Assistant players with search and a Music Assistant filter.',
+      '- Switch playback sources and manage direct Spotify sign-in from the card.',
+      '- Expand Brightness, Clock, Playback or Cover art to adjust display settings.',
+      '- Update Clock Studio in Marketplace and refresh your browser. Firmware 0.4.0 and later already support these controls.', '',
+    ] : []),
     ...(now === '0.4.1' ? [
       '## Clock Studio', '',
       '- [Add Clock Studio to Home Assistant Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=PhantomOffKanagawa&repository=now-playing&category=plugin) for installation and updates.',

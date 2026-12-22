@@ -38,12 +38,25 @@ await p.click('[data-move="1"]');
 assert.equal(await p.locator('h3').textContent(),'Arcade');
 await p.click('[data-move="-1"]');
 assert.equal(await p.locator('h3').textContent(),'Miami');
-await p.click('summary');
+await p.click('.display>summary');
+assert.equal(await p.locator('.group[open]').count(),0);
+await p.click('.playback>summary');
 await p.click('[data-key=progress]');
+await p.click('.light>summary');
+assert.equal(await p.locator('.group[open]').count(),1);
 await p.locator('[data-key=brightness]').press('ArrowRight');
+await p.click('.art>summary');
 await p.locator('[data-key=saturation]').press('ArrowRight');
 assert.deepEqual(await p.evaluate(()=>document.querySelector('now-playing-clock').draft),{progress:'off',brightness:'31',saturation:'150'});
-await p.click('[data-reset]');await p.click('summary');
+assert.equal(await p.locator('.art summary small').textContent(),'Crop · 150% saturation');
+await p.click('[data-reset]');
+await p.setViewportSize({width:320,height:750});
+for(const group of ['clock','light','playback','art']){
+  await p.click('.'+group+'>summary');
+  assert(await p.locator('.group.'+group).evaluate(el=>el.open&&el.scrollWidth<=el.clientWidth+1));
+}
+await p.setViewportSize({width:390,height:850});
+await p.click('.display>summary');
 await p.evaluate(()=>{document.querySelector('now-playing-clock').root.querySelector('.strip').scrollLeft=2000});
 const offset=()=>p.locator('.strip').evaluate(el=>el.scrollLeft);
 const before=await offset();
@@ -75,5 +88,85 @@ assert.deepEqual(await p.evaluate(()=>actions.map(a=>a[2])),[
   {entity_id:'select.now_playing_example_clock_layout_over_the_cover',option:'bar'}
 ]);
 assert.equal(await p.evaluate(()=>actions.length),2);
+// Exercise panel services locally with synthetic states and a dummy sign-in.
+await p.evaluate(()=>{
+ const c=document.querySelector('now-playing-clock'),states=c.h.states;
+ window.actions=[];
+ for(const [key,state] of Object.entries({
+  'text.now_playing_example_media_player':'media_player.tv media_player.missing',
+  'select.now_playing_example_source':'Home Assistant','text.now_playing_example_spotify_sign_in':'',
+  'button.now_playing_example_forget_spotify':'unknown','sensor.now_playing_example_spotify':'not signed in'
+ }))states[key]={state,attributes:{}};
+ const entities={};
+ for(const [name,platform] of Object.entries({tv:'cast',kitchen:'music_assistant',bedroom:'mass',office:'sonos',deck:'cast'})){
+  const key='media_player.'+name;
+  states[key]={state:'idle',attributes:{friendly_name:name}};
+  entities[key]={platform};
+ }
+ c.hass={...c.h,entities};
+});
+await p.click('.sources summary');
+assert.equal(await p.locator('dialog[open]').count(),0);
+await p.click('.choosePlayers');
+await p.check('[value="media_player.deck"]');
+await p.click('.undoPlayers');
+await p.click('.choosePlayers');
+assert.equal(await p.locator('.players input:checked').count(),2);
+const options=()=>p.locator('.players input').evaluateAll(inputs=>inputs.map(i=>i.value));
+await p.check('.filter');
+assert.deepEqual(await options(),['media_player.tv','media_player.missing','media_player.bedroom','media_player.kitchen']);
+await p.fill('.sources input[type=search]','kitch');
+assert.equal((await options()).length,3);
+await p.check('[value="media_player.kitchen"]');
+await p.fill('.sources input[type=search]','');
+await p.check('[value="media_player.bedroom"]');
+await p.uncheck('.filter');
+assert(await p.locator('[value="media_player.deck"]').isDisabled());
+await p.click('[value="media_player.missing"]');
+assert.equal(await p.evaluate(()=>actions.length),0);
+await p.click('.savePlayers');
+assert.deepEqual(await p.evaluate(()=>actions[0]),['text','set_value',{entity_id:'text.now_playing_example_media_player',value:'media_player.tv media_player.kitchen media_player.bedroom'}]);
+assert.equal(await p.locator('.players input:checked').count(),3);
+await p.evaluate(()=>{
+ const c=document.querySelector('now-playing-clock');
+ c.h.states[actions[0][2].entity_id].state=actions[0][2].value;
+ c.hass=c.h;
+});
+assert.equal(await p.locator('dialog[open]').count(),0);
+assert.match(await p.locator('.selection').textContent(),/kitchen/);
+await p.selectOption('.source','both');
+assert.deepEqual(await p.evaluate(()=>actions[1]),['select','select_option',{entity_id:'select.now_playing_example_source',option:'both'}]);
+await p.click('.chooseSpotify');
+const field=p.locator('.sources input[type=password]');
+await field.fill('discard');
+await p.keyboard.press('Escape');
+await p.click('.chooseSpotify');
+assert.equal(await field.inputValue(),'');
+await field.fill('invalid');
+await p.click('.connect');
+assert.equal(await p.evaluate(()=>actions.length),2);
+const fake='a'.repeat(32)+':'+ 'x'.repeat(64);
+await field.fill(fake);
+await p.click('.connect');
+assert.equal(await field.inputValue(),'');
+assert.deepEqual(await p.evaluate(()=>actions[2]),['text','set_value',{entity_id:'text.now_playing_example_spotify_sign_in',value:fake}]);
+await p.evaluate(()=>{
+ const c=document.querySelector('now-playing-clock');
+ c.h.states['sensor.now_playing_example_spotify'].state='connected';
+ c.hass=c.h;
+});
+await p.click('.chooseSpotify');
+await p.click('.forget');
+assert.equal(await p.evaluate(()=>actions.length),3);
+p.once('dialog',d=>d.accept());
+await p.click('.forget');
+assert.deepEqual(await p.evaluate(()=>actions[3]),['button','press',{entity_id:'button.now_playing_example_forget_spotify'}]);
+await p.setViewportSize({width:320,height:750});
+assert(await p.locator('.sources').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+await p.click('.choosePlayers');
+assert(await p.locator('.picker').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth));
+await p.keyboard.press('Escape');
+await p.click('.chooseSpotify');
+assert(await p.locator('.spotify').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth));
 }finally{await browser.close()}
 })();

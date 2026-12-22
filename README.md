@@ -81,7 +81,7 @@ The card shows what the panel is playing alongside a snapshot of its LEDs. The s
 
 ## Home Assistant
 
-**Choose the players.** Enter up to four `media_player` entities separated by spaces. If several are playing, the panel shows the one that started most recently. The playback and volume keys target only the displayed player.
+**Choose the players.** In Clock Studio, open **Players & Spotify → Media players**, search or filter by Music Assistant, and choose **Save**. You can also change the playback source or [connect Spotify directly](dashboard/README.md#players--spotify). For manual setup, enter up to four `media_player` entities separated by spaces. If several are playing, the panel shows the one that started most recently. The playback and volume keys target only the displayed player.
 You can set the player list in any of these ways:
 
 - In Home Assistant, on the panel's device page: the text **Media player**, such as `media_player.living_room media_player.kitchen`. (When the
