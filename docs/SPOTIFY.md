@@ -120,9 +120,15 @@ the covers' `i.scdn.co` against the roots in `firmware/components/artpanel/roots
 
 Spares: DigiCert TLS ECC P384 Root G5, DigiCert TLS RSA4096 Root G5, Certainly Root R1 and E1. The roots take 11 KB of flash and are parsed
 for each connection (about 3 KB of heap while it lasts). The check needs the time: until the clock is set (SNTP, or Home Assistant), the
-panel waits. When Spotify moves to a root that is not in the list, the sensor "Spotify" says "No connection to ...: ... certificate ...".
-Then turn the switch off (the connection is still encrypted, but no longer checked) until a release adds the root. Covers from other https
-addresses are fetched without a check, as before.
+panel waits. Keep certificate checks enabled.
+
+Open **Players & Spotify → Spotify** in the card for the full panel status. The panel retries connection failures automatically.
+
+- **DNS failed** means the panel could not resolve the hostname to a usable address. Check the DNS server and filtering on its Wi-Fi network.
+- **Could not reach** means the panel resolved the name but could not establish a secure connection. Check outbound HTTPS access from the panel.
+- **TLS error** includes the library code and detail. For a certificate error, check the panel clock and firmware version.
+
+Older firmware appended a certificate hint to every connection failure. That hint alone does not identify a certificate problem.
 
 ## Files
 

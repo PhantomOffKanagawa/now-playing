@@ -12,6 +12,7 @@
 #include "esphome/core/version.h"
 #include "esphome/components/network/util.h"
 #include <Arduino.h>
+#include <WiFi.h>
 #include <WiFiClientSecure.h>
 
 namespace esphome {
@@ -48,6 +49,14 @@ bool SpotifyLink::start(Job job) {
   if (before_ < TLS_NEEDS + MARGIN) { char why[96]; snprintf(why, sizeof why, "Waiting for memory: %d KB free, a connection needs %d KB", before_ / 1024, (TLS_NEEDS + MARGIN) / 1024); said(why); nextTry_ = millis() + 10000; return false; }
   const bool check = panel_->kept("check-certificates") > 0; const time_t now = (time_t) panel_->epoch();
   if (check && now < 1767225600) { said("Waiting for the clock, to check Spotify's certificates"); nextTry_ = millis() + 5000; return false; }
+  // BearSSL reports error zero for DNS and TCP failures alike. Resolve first,
+  // but still connect by name so TLS checks the hostname and sends SNI.
+  IPAddress address;
+  App.feed_wdt();
+  if (!WiFi.hostByName(host, address, 5000) || !address.isSet() || address[0] == 127) {
+    said(std::string("DNS failed for ") + host + ". Check the panel's DNS and network filters.", true);
+    nextTry_ = nextPoll_ = millis() + schedule_.after(Schedule::ERROR); return false;
+  }
   client_ = new BearSSL::WiFiClientSecure; client_->setBufferSizes(16384, 1024);  // Spotify's servers do not shorten their records
   BearSSL::Session *&session = account ? accountSession_ : apiSession_; if (!session) session = new BearSSL::Session;
   client_->setSession(session);  // the last session with that host is taken up again: a shorter handshake
@@ -55,8 +64,16 @@ bool SpotifyLink::start(Job job) {
   client_->setTimeout(8000); App.feed_wdt();
   began_ = millis();
   if (!client_->connect(host, 443)) {
-    char err[80] = ""; client_->getLastSSLError(err, sizeof err); close();
-    said(std::string("No connection to ") + host + (err[0] ? std::string(": ") + err : std::string()) + (check ? " (if this says certificate, Spotify may have moved to another root: see docs/SPOTIFY.md)" : ""), true);
+    char err[100] = "";
+    const int code = client_->getLastSSLError(err, sizeof err);
+    close();
+    // Do not keep trying a failed session on subsequent attempts.
+    delete session; session = nullptr;
+    if (code == 0) {
+      said(std::string("Could not reach ") + host + ":443. Check the panel's internet access. Retrying automatically.", true);
+    } else {
+      said(std::string("TLS error ") + std::to_string(code) + " on " + host + ": " + err, true);
+    }
     nextTry_ = nextPoll_ = millis() + schedule_.after(Schedule::ERROR); return false;
   }
   const int heap = (int) rp2040.getFreeHeap(); if (heap < least_) least_ = heap;
