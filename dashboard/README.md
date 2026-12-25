@@ -41,7 +41,7 @@ The Classic tile groups the original large, stacked, bar and corner designs. Bot
 
 ## Clock background
 
-With firmware and card 0.4.6 or later, open **Display settings → Clock → Background player**. Pick a media player that exposes artwork, then choose **Apply to panel**. Set **Playback → When idle** to **Clock**. Choose **None** to remove the background.
+With firmware and card 0.4.6 or later, open **Display settings → Clock → Background player**. In card 0.4.7 or later, search by name or entity ID and optionally filter to **Music Assistant only**. Players with a current picture are marked **Artwork**. Pick one, choose **Preview**, then **Apply to panel**. Set **Playback → When idle** to **Clock**. Choose **None** to remove the background.
 
 For a Frame TV in Art Mode, pick its media player even if its state is simply **on**. The panel follows the player’s `entity_picture` directly through Home Assistant. It keeps working when the dashboard is closed. The TV does not take a playback slot or receive playback controls from this setting. The panel uses your idle face and layout, plus the cover fit, saturation and clock backdrop settings. If artwork is missing or fails to load, the regular clock remains visible. The card preview depends on the browser being able to load the image.
 

@@ -1,6 +1,6 @@
 {
   "name": "now-playing",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "description": "The cover of what plays, on a 32x32 LED panel: ESPHome firmware for the Pimoroni Cosmic Unicorn",
   "private": true,
   "type": "module",

@@ -93,40 +93,41 @@ footer{padding:13px 16px 10px}.apply{flex:1;min-height:42px}.apply:not(:disabled
 .group input[role=switch]:checked{background:var(--accent)}
 .group input[role=switch]:checked::before{transform:translateX(16px)}
 .group select{max-width:55%;min-width:0}
-.sources{overflow-wrap:anywhere}
-.sources summary{margin-bottom:6px}
-.sources small,.sources p{display:block;color:color-mix(in srgb,var(--text) 35%,var(--muted))}
-.sources small:empty{display:none}
-:is(.sources,.display) ha-icon{flex:none;color:var(--muted);--mdc-icon-size:21px}
+.playerControls{overflow-wrap:anywhere}
+.playerControls summary{margin-bottom:6px}
+.playerControls small,.playerControls p{display:block;color:color-mix(in srgb,var(--text) 35%,var(--muted))}
+.playerControls small:empty{display:none}
+:is(.playerControls,.display) ha-icon{flex:none;color:var(--muted);--mdc-icon-size:21px}
 :is(.sources,.display) .setting{display:flex;align-items:center;gap:12px;text-align:left;min-height:56px;width:100%;padding:6px 4px;background:none;border:none}
 :is(.sources,.display) .setting>span{flex:1;min-width:0}
 :is(.sources,.display) .setting>ha-icon:first-child{color:var(--accent)}
 :is(.sources,.display) .setting small{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.sources .source{max-width:56%;padding:6px;background:transparent;text-align:right}
-.sources dialog{box-sizing:border-box;border:0;border-radius:var(--ha-dialog-border-radius,22px);background:var(--card-background-color,var(--ha-card-background,#fff));color:var(--text);font:inherit;width:min(440px,calc(100vw - 24px));max-width:none;max-height:90dvh;padding:20px;box-shadow:0 12px 44px #0004}
-.sources dialog::backdrop{background:#0007}
-.sources dialog[open]{display:flex;flex-direction:column;gap:14px}
-.sources dialog>*{flex-shrink:0}
-.sources .picker[open]{height:min(590px,90dvh)}
-.sources .search,.sources input[type=password]{display:flex;align-items:center;gap:10px;padding:0 12px;height:44px;border-radius:12px;background:var(--wash);border:0;width:100%;color:inherit;font-size:16px}
-.sources .search:focus-within{outline:2px solid var(--accent)}
-.sources input[type=search]{min-width:0;width:100%;height:100%;font:inherit;font-size:16px;color:inherit;background:none;border:none;outline:none}
-.sources input[type=checkbox]{flex:none;margin:0;width:18px;height:18px}
-.sources .chip{display:flex;align-items:center;gap:8px;align-self:flex-start;cursor:pointer;border-radius:20px;padding:7px 12px;border:1px solid var(--edge);font-size:13px}
-.sources .chip:has(:checked){background:var(--tint);border-color:var(--accent)}
-.sources .players{flex:1;overflow:auto;overscroll-behavior:contain;min-height:60px}
+.playerControls .source{max-width:56%;padding:6px;background:transparent;text-align:right}
+.playerControls dialog{box-sizing:border-box;border:0;border-radius:var(--ha-dialog-border-radius,22px);background:var(--card-background-color,var(--ha-card-background,#fff));color:var(--text);font:inherit;width:min(440px,calc(100vw - 24px));max-width:none;max-height:90dvh;padding:20px;box-shadow:0 12px 44px #0004}
+.playerControls dialog::backdrop{background:#0007}
+.playerControls dialog[open]{display:flex;flex-direction:column;gap:14px}
+.playerControls dialog>*{flex-shrink:0}
+.playerControls .picker[open]{height:min(590px,90dvh)}
+.playerControls .search,.playerControls input[type=password]{display:flex;align-items:center;gap:10px;padding:0 12px;height:44px;border-radius:12px;background:var(--wash);border:0;width:100%;color:inherit;font-size:16px}
+.playerControls .search:focus-within{outline:2px solid var(--accent)}
+.playerControls input[type=search]{min-width:0;width:100%;height:100%;font:inherit;font-size:16px;color:inherit;background:none;border:none;outline:none}
+.playerControls input:is([type=checkbox],[type=radio]){flex:none;margin:0;width:18px;height:18px}
+.playerControls .chip{display:flex;align-items:center;gap:8px;align-self:flex-start;cursor:pointer;border-radius:20px;padding:7px 12px;border:1px solid var(--edge);font-size:13px}
+.playerControls .chip:has(:checked){background:var(--tint);border-color:var(--accent)}
+.playerControls .players{flex:1;overflow:auto;overscroll-behavior:contain;min-height:60px}
+.chooseBackground small{display:block;color:var(--muted)}
 .players label{display:flex;gap:12px;align-items:center;padding:8px;min-height:48px;border-radius:10px;cursor:pointer}
 .players label:has(:checked){background:var(--tint)}
 .players label:hover{background:var(--wash)}
 .players label:has(:checked):hover{background:var(--tint)}
 .players label:has(:disabled){color:var(--muted);cursor:default}
-.sources a{color:var(--accent)}
-.sources p{margin:0}
-.sources .spotifyDetail{overflow-wrap:anywhere;color:var(--text)}
-.sources .actions{display:flex;justify-content:flex-end;gap:4px;align-items:center;flex-wrap:wrap}
-.sources .actions button{border-radius:24px;padding:8px 16px;background:none;font-weight:500}
-.sources .actions .forget{margin-right:auto;color:var(--error-color,#c33);padding-inline:6px}
-.sources .actions :is(.connect,.savePlayers):not(:disabled){background:var(--accent);color:var(--text-primary-color,#fff)}
+.playerControls a{color:var(--accent)}
+.playerControls p{margin:0}
+.playerControls .spotifyDetail{overflow-wrap:anywhere;color:var(--text)}
+.playerControls .actions{display:flex;justify-content:flex-end;gap:4px;align-items:center;flex-wrap:wrap}
+.playerControls .actions button{border-radius:24px;padding:8px 16px;background:none;font-weight:500}
+.playerControls .actions .forget{margin-right:auto;color:var(--error-color,#c33);padding-inline:6px}
+.playerControls .actions :is(.connect,.savePlayers):not(:disabled){background:var(--accent);color:var(--text-primary-color,#fff)}
 .sources .loginError{color:var(--error-color,#c33)}
 @container(max-width:340px){header{flex-wrap:wrap}}
 `;
@@ -286,22 +287,12 @@ class PanelClock extends HTMLElement {
     }
   }
   backgroundOptions(){
-    const menu=this.root.querySelector('[data-key="background"]');
-    if(!menu||menu.closest('label').hidden)return;
+    const button=this.root.querySelector('.chooseBackground');
     const {background,idleMode}=this.values, states=this.h.states;
-    const choices=Object.keys(states).filter(k=>k.startsWith('media_player.')&&k.length<=127);
-    if(background&&!choices.includes(background))choices.push(background);
-    const label=k=>states[k]?.attributes?.friendly_name||k;
-    const rows=choices.map(k=>[k,label(k)]).sort((a,b)=>a[1].localeCompare(b[1]));
-    const signature=JSON.stringify(rows);
-    if(menu.dataset.options!==signature){
-      menu.replaceChildren(new Option('None',''),...rows.map(([k,name])=>{
-        const option=new Option(name===k?k:name+' · '+k.slice(13),k);
-        option.title=k;return option;
-      }));
-      menu.dataset.options=signature;
-    }
-    menu.value=background;
+    button.hidden=background==null||['unknown','unavailable'].includes(background);
+    button.disabled=this.busy;
+    if(button.hidden)return;
+    button.querySelector('small').textContent=states[background]?.attributes?.friendly_name||background||'None';
     const hint=this.root.querySelector('.backgroundHint');
     hint.hidden=!background;
     hint.textContent=idleMode&&idleMode!=='clock'?'Choose Clock under Playback → When idle to show this artwork.':
@@ -347,7 +338,7 @@ class PanelClock extends HTMLElement {
     };
     for(const [name,parts] of Object.entries(summaries)){
       const group=find('.group.'+name);
-      group.hidden=!group.querySelector('label:not([hidden])');
+      group.hidden=!group.querySelector('label:not([hidden]),.chooseBackground:not([hidden])');
       group.querySelector('small').textContent=parts.filter(Boolean).join(' · ')||
         (name==='playback'?'Pause and idle behavior':'');
     }
@@ -395,7 +386,7 @@ class PanelClock extends HTMLElement {
   }
   mountPlayers(){
     const box=this.root.querySelector('.sources');
-    const find=q=>box.querySelector(q);
+    const find=q=>this.root.querySelector(q);
     const h=()=>this.h;
     const id=(domain,key)=>domain+'.'+this.entityPrefix+'_'+key;
     const players=id('text','media_player'), source=id('select','source');
@@ -406,6 +397,7 @@ class PanelClock extends HTMLElement {
     const secret=find('[type=password]'), note=find('.notice'), mode=find('.source');
     const picker=find('.picker'),spotify=find('.spotify'),warning=find('.warning'),loginError=find('.loginError');
     let draft,base,busy=false,signature,pending;
+    let single=false,choice='',savedBackground='',playbackFilter=false;
     const current=()=>[...new Set((state(players)||'').split(/[\s,;]+/).filter(x=>x.startsWith('media_player.')))].join(' ');
     const limit=()=>Math.min(255,h().states[players]?.attributes?.max??255);
     function drawList(){
@@ -419,18 +411,29 @@ class PanelClock extends HTMLElement {
       summary.title=names.join(', ');
       summary.textContent=pending!==undefined?'Saving…':!online(players)?'Unavailable':names.length?summary.title:'Choose up to 4 players';
       find('.choosePlayers').disabled=disabled;
-      if(!picker.open)return;
+      if(!picker.open||single)return;
       find('.total').textContent=selected.length+' of 4';
       find('.savePlayers').disabled=disabled||!!conflict||saved===value||value.length>limit()||selected.length>4;
       find('.undoPlayers').disabled=busy;
       find('.warning').textContent=conflict?'Players changed elsewhere. Cancel and reopen to refresh.':
         pending!==undefined?'Waiting for panel confirmation…':disabled&&!busy?'Player settings unavailable.':value.length>limit()?'Selected IDs exceed the panel limit.':'';
+      drawRows(saved,selected,disabled);
+    }
+    const drawBackground=()=>{
+      const disabled=!online(this.entityId('background'))||state(this.entityId('background'))==='unknown';
+      find('.total').textContent=choice?'1 of 1':'0 of 1';
+      find('.savePlayers').disabled=disabled||choice===savedBackground;
+      find('.undoPlayers').disabled=false;
+      warning.textContent=disabled?'Background setting unavailable.':'';
+      drawRows(savedBackground,choice?[choice]:[],disabled);
+    };
+    function drawRows(saved,selected,disabled){
       const labels=h().entities||{};
       const rows=Object.keys(h().states).filter(k=>k.startsWith('media_player.')).map(k=>{
         const entry=labels[k];
         const platform=entry?.platform||h().devices?.[entry?.device_id]?.manufacturer;
         const ma=['music_assistant','mass','Music Assistant'].includes(platform);
-        return [k,h().states[k].attributes?.friendly_name||k,ma,state(k)];
+        return [k,h().states[k].attributes?.friendly_name||k,ma,state(k),single&&!!h().states[k].attributes?.entity_picture];
       });
       const counts=new Map();
       for(const [,name] of rows)counts.set(name,(counts.get(name)||0)+1);
@@ -440,18 +443,22 @@ class PanelClock extends HTMLElement {
       const visible=rows.filter(([k,name,ma])=>!pinned.includes(k)&&(selected.includes(k)||
         ((!filter.checked||ma)&&(name+' '+k).toLowerCase().includes(query)))).sort((a,b)=>a[1].localeCompare(b[1]));
       const entries=pinned.map(k=>rows.find(row=>row[0]===k)||[k,k,false,'Missing']).concat(visible);
-      const next=JSON.stringify([entries,selected,disabled,limit(),filter.checked]);
+      if(single)entries.unshift(['','None',false,'idle']);
+      const next=JSON.stringify([single,entries,selected,disabled,limit(),filter.checked]);
       if(next===signature)return;
       signature=next;
-      const offset=list.scrollTop,focus=list.getRootNode().activeElement?.value;
-      const children=entries.map(([k,name,ma,status])=>{
+      const offset=list.scrollTop,active=list.getRootNode().activeElement,focus=list.contains(active)?active.value:null;
+      const children=entries.map(([k,name,ma,status,hasArtwork])=>{
         const label=document.createElement('label'), check=document.createElement('input');
-        check.type='checkbox';check.value=k;check.checked=selected.includes(k);
-        check.disabled=disabled||(!check.checked&&(selected.length>=4||k.length>=128||[...selected,k].join(' ').length>limit()));
+        check.type=single?'radio':'checkbox';
+        if(single)check.name='background';
+        check.value=k;check.checked=single?k===choice:selected.includes(k);
+        check.disabled=disabled||(!check.checked&&(k.length>=128||(!single&&(selected.length>=4||[...selected,k].join(' ').length>limit()))));
         const info=document.createElement('span'),sub=document.createElement('small');
         label.title=k;
         const detail=counts.get(name)>1&&name!==k?k:'';
-        sub.textContent=[ma&&!filter.checked?'Music Assistant':'',status==='idle'?'':title(status||'unknown'),detail].filter(Boolean).join(' · ');
+        const artwork=hasArtwork?'Artwork':'';
+        sub.textContent=[artwork,ma&&!filter.checked?'Music Assistant':'',status==='idle'?'':title(status||'unknown'),detail].filter(Boolean).join(' · ');
         info.append(name,sub);label.append(check,info);
         return label;
       });
@@ -462,10 +469,11 @@ class PanelClock extends HTMLElement {
       }
       list.replaceChildren(...children);
       list.scrollTop=offset;
-      if(focus)children.find(row=>row.firstChild?.value===focus)?.firstChild.focus({preventScroll:true});
+      if(focus!=null)children.find(row=>row.firstChild?.value===focus)?.firstChild.focus({preventScroll:true});
     }
     const refresh=()=>{
       box.hidden=![players,source,login,forget].some(k=>h().states[k]);
+      if(single&&picker.open)drawBackground();
       if(box.hidden||!box.open)return;
       mode.disabled=busy||!online(source);
       mode.value=state(source)||'';
@@ -509,25 +517,46 @@ class PanelClock extends HTMLElement {
       }
     }
     list.onchange=e=>{
+      if(single){choice=e.target.value;drawBackground();return}
       if(!draft){base=current();draft=base?base.split(' '):[]}
       draft=e.target.checked?[...draft,e.target.value]:draft.filter(k=>k!==e.target.value);
       if(draft.join(' ')===base)draft=undefined;
       note.textContent='';drawList();
     };
-    search.oninput=filter.onchange=()=>{drawList();list.scrollTop=0};
-    find('.choosePlayers').onclick=()=>{
-      search.value='';draft=undefined;note.textContent='';
-      picker.showModal();drawList();list.scrollTop=0;
+    search.oninput=filter.onchange=()=>{
+      if(single)drawBackground();else drawList();
+      list.scrollTop=0;
     };
-    find('.undoPlayers').onclick=()=>{note.textContent='';picker.close()};
-    picker.onclose=()=>{if(pending===undefined)draft=undefined};
+    const openPicker=background=>{
+      single=background;
+      if(single){
+        savedBackground=choice=this.values.background;
+        playbackFilter=filter.checked;filter.checked=false;
+      }else{draft=undefined;note.textContent=''}
+      find('#player-title').textContent=single?'Background player':'Media players';
+      find('.savePlayers').textContent=single?'Preview':'Save';
+      search.value='';picker.showModal();
+      if(single)drawBackground();else drawList();
+      list.scrollTop=0;
+    };
+    find('.choosePlayers').onclick=()=>openPicker(false);
+    find('.chooseBackground').onclick=()=>openPicker(true);
+    find('.undoPlayers').onclick=()=>picker.close();
+    picker.onclose=()=>{
+      if(single)filter.checked=playbackFilter;
+      else if(pending===undefined)draft=undefined;
+      single=false;
+    };
     find('.chooseSpotify').onclick=()=>{
       loginError.textContent='';note.textContent='';spotify.showModal();
     };
     find('.cancelLogin').onclick=()=>spotify.close();
     spotify.onclose=()=>{secret.value='';loginError.textContent=''};
     for(const dialog of [picker,spotify])dialog.oncancel=e=>{if(busy)e.preventDefault()};
-    find('.savePlayers').onclick=()=>send(players,'set_value',{value:draft.join(' ')},'Player selection sent.');
+    find('.savePlayers').onclick=()=>{
+      if(single){picker.close();this.tab='idle';this.edit('background',choice);this.restoreStrip()}
+      else send(players,'set_value',{value:draft.join(' ')},'Player selection sent.');
+    };
     mode.onchange=()=>send(source,'select_option',{option:mode.value},'Source sent.');
     find('.connect').onclick=()=>{
       const value=secret.value.trim();
@@ -578,7 +607,9 @@ class PanelClock extends HTMLElement {
           <summary class="setting"><ha-icon icon="mdi:clock-outline"></ha-icon><span>Clock<small></small></span><ha-icon icon="mdi:chevron-right"></ha-icon></summary>
           ${toggle('hours','24-hour time')}
           ${toggle('always','Show clock while playing')}
-          <label class="row">Background player<select data-key="background"></select></label>
+          <button class="setting chooseBackground" aria-haspopup="dialog">
+            <ha-icon icon="mdi:image-outline"></ha-icon><span>Background player<small></small></span><ha-icon icon="mdi:chevron-right"></ha-icon>
+          </button>
           <small class="backgroundHint" hidden></small>
           ${select('backdrop','Cover backdrop',backdrops)}
           ${select('color','Classic face color',Object.keys(colors))}
@@ -597,7 +628,7 @@ class PanelClock extends HTMLElement {
           ${range('fade','Crossfade',0,5000,100)}
         </details>
       </details>
-      <details class="sources"><summary>Players &amp; Spotify</summary>
+      <details class="sources playerControls"><summary>Players &amp; Spotify</summary>
         <button class="setting choosePlayers" aria-haspopup="dialog">
           <ha-icon icon="mdi:speaker-multiple"></ha-icon><span>Media players<small class="selection"></small></span><ha-icon icon="mdi:chevron-right"></ha-icon>
         </button>
@@ -608,14 +639,6 @@ class PanelClock extends HTMLElement {
           <ha-icon icon="mdi:spotify"></ha-icon><span>Spotify<small class="spotifyStatus"></small></span><ha-icon icon="mdi:chevron-right"></ha-icon>
         </button>
         <small class="notice" role="status"></small>
-        <dialog class="picker" aria-labelledby="player-title">
-          <div class="row"><h2 id="player-title">Media players</h2><small class="total"></small></div>
-          <label class="search"><ha-icon icon="mdi:magnify"></ha-icon><input type="search" aria-label="Search players" placeholder="Search players" autofocus></label>
-          <label class="chip"><input class="filter" type="checkbox">Music Assistant only</label>
-          <div class="players"></div>
-          <small class="warning" role="status"></small>
-          <div class="actions"><button class="undoPlayers">Cancel</button><button class="savePlayers">Save</button></div>
-        </dialog>
         <dialog class="spotify" aria-labelledby="spotify-title">
           <h2 id="spotify-title">Spotify</h2>
           <p class="spotifyDetail" role="status"></p>
@@ -627,6 +650,16 @@ class PanelClock extends HTMLElement {
           <div class="actions"><button class="forget">Forget</button><button class="cancelLogin">Cancel</button><button class="connect">Sign in</button></div>
         </dialog>
       </details>
+      <div class="playerControls">
+        <dialog class="picker" aria-labelledby="player-title">
+          <div class="row"><h2 id="player-title">Media players</h2><small class="total"></small></div>
+          <label class="search"><ha-icon icon="mdi:magnify"></ha-icon><input type="search" aria-label="Search players" placeholder="Search players" autofocus></label>
+          <label class="chip"><input class="filter" type="checkbox">Music Assistant only</label>
+          <div class="players"></div>
+          <small class="warning" role="status"></small>
+          <div class="actions"><button class="undoPlayers">Cancel</button><button class="savePlayers">Save</button></div>
+        </dialog>
+      </div>
       <footer><button data-reset="yes">Reset preview</button><button class="apply" data-apply="yes"></button></footer>
       <div class="status" role="status"></div></ha-card>`;
     this.root.querySelector('.clock').ontoggle=()=>this.backgroundOptions();
