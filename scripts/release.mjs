@@ -49,6 +49,10 @@ export function releaseNotes(now, signedWith) {
   const n = releaseNames();
   return [
     `${TITLE} ${now} for the Pimoroni Cosmic Unicorn.`, '',
+    ...(now === '0.4.8' ? [
+      '## Artwork and Spotify', '',
+      'Fix a stall when a clock background or album cover changes during a Spotify request. The panel now finishes the request before downloading artwork. Existing card settings are preserved.', '',
+    ] : []),
     ...(now === '0.4.7' ? [
       '## Now Playing Card', '',
       'Search for a clock background by player name or entity ID, filter to Music Assistant, and preview artwork before applying it. Works with firmware 0.4.6.', '',

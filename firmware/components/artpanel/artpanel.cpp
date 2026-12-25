@@ -74,7 +74,7 @@ void ArtPanel::loop() {
   if (fetch_) fetch_->step();
   if (lookAt_ && (int32_t) (millis() - lookAt_) >= 0) { lookAt_ = 0; look_for_newer(); }
   if (updating() && spotify_) spotify_->release();  // an update downloads: Spotify's connection makes room for it, and polls wait
-  else if (spotify_ && !fetch_->busy()) spotify_->step(kept_text("source") == "Spotify" || kept_text("source") == "both");
+  else if (spotify_ && shouldStepSpotify(spotify_->busy(), fetch_busy())) spotify_->step(kept_text("source") == "Spotify" || kept_text("source") == "both");
   // The title passes when it changes while something plays, whichever source it comes from.
   { const Media &m = now(); const std::string t = m.playing() && !m.value[TITLE].empty() ? now_playing() : std::string();
     if (t != shownTitle_) { if (!t.empty() && kept("words") > 0) { wordsWanted_ = t; wordsAt_ = (millis() + 700) | 1; } shownTitle_ = t; }

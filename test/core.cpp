@@ -321,6 +321,20 @@ static void offline() {
 static std::string text(const char *name) { const std::vector<uint8_t> d = file(name); return std::string(d.begin(), d.end()); }
 template <class T> static T scanned(const std::string &json, size_t piece) { T t; for (size_t i = 0; i < json.size(); i += piece) t.take((const uint8_t *) json.data() + i, std::min(piece, json.size() - i)); return t; }
 static void spotify() {
+  // A picture is queued after a poll starts. Fetch::CONNECT waits for that poll
+  // to finish, and no new poll may start during the picture transfer.
+  int replySteps = 2, pictureSteps = 2;
+  for (int tick = 0; tick < 4; ++tick) {
+    if (pictureSteps && !replySteps) --pictureSteps;
+    if (shouldStepSpotify(replySteps > 0, pictureSteps > 0)) {
+      if (replySteps) --replySteps;
+      else CHECK(pictureSteps == 0);
+    }
+  }
+  CHECK(replySteps == 0 && pictureSteps == 0);
+  CHECK(shouldStepSpotify(false, false));
+  CHECK(!shouldStepSpotify(false, true));
+
   CHECK(spotifyRefreshBody("c", "AQC/r=") == "grant_type=refresh_token&refresh_token=AQC%2Fr%3D&client_id=c");
   CHECK(spotifyClientLooksRight("0123456789abcdef0123456789ABCDEF") && !spotifyClientLooksRight("0123") && !spotifyClientLooksRight("0123456789abcdef0123456789abcdeg"));
 
