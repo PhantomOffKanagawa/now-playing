@@ -17,7 +17,7 @@ function target(tile,layout){
 const layouts = ['original','large','stacked','bar','with date'];
 const backdrops = ['plate','dark plate','outline','shadow','none'];
 const colors = {'from the cover':0xffffff,white:0xffffff,'warm white':0xffc48c,red:0xff281e,orange:0xff8214,yellow:0xffdc28,green:0x3ce65a,blue:0x3c78ff,purple:0xbe50ff};
-const names = {idle:'clock_face',cover:'clock_face_over_the_cover',layout:'clock_layout',coverLayout:'clock_layout_over_the_cover',color:'clock_color',backdrop:'clock_backdrop',hours:'24_hour_clock',always:'clock_over_the_cover',
+const names = {background:'clock_background_player',idle:'clock_face',cover:'clock_face_over_the_cover',layout:'clock_layout',coverLayout:'clock_layout_over_the_cover',color:'clock_color',backdrop:'clock_backdrop',hours:'24_hour_clock',always:'clock_over_the_cover',
   progress:'progress_bar',words:'title_and_artist',auto:'auto_brightness',idleMode:'when_nothing_plays',
   paused:'when_paused',fit:'cover_fit',fade:'crossfade',saturation:'color_saturation',brightness:'panel',minimum:'least_brightness',night:'night_brightness'};
 const keys = Object.keys(names);
@@ -202,6 +202,7 @@ class PanelClock extends HTMLElement {
     if(field)field.value='';
   }
   entityId(k){
+    if(k==='background')return 'text.'+this.entityPrefix+'_'+names[k];
     if(k==='brightness')return 'light.'+this.entityPrefix+'_panel';
     return (['hours','always','progress','words','auto'].includes(k)?'switch.':['fade','saturation','minimum','night'].includes(k)?'number.':'select.')+this.entityPrefix+'_'+names[k]}
   set hass(h){
@@ -220,7 +221,10 @@ class PanelClock extends HTMLElement {
     this.refreshPlayers?.();
     this.media();
     const sig=JSON.stringify(state);
-    if(sig===this.signature)return;
+    if(sig===this.signature){
+      if(this.root.querySelector('.clock[open]'))this.backgroundOptions();
+      return;
+    }
     this.signature=sig; this.state=state;
     for(const k of keys) if(this.draft[k]===state[k]) delete this.draft[k];
     if(!faces.includes(state.idle)||!faces.includes(state.cover)||!layouts.includes(state.layout)||!layouts.includes(state.coverLayout)||
@@ -271,6 +275,7 @@ class PanelClock extends HTMLElement {
           if(Number(v)>0)await this.h.callService('light','turn_on',{entity_id,brightness_pct:Number(v)});
           else await this.h.callService('light','turn_off',{entity_id});
         }else if(entity_id.startsWith('switch.'))await this.h.callService('switch','turn_'+v,{entity_id});
+        else if(entity_id.startsWith('text.'))await this.h.callService('text','set_value',{entity_id,value:v});
         else if(entity_id.startsWith('number.'))await this.h.callService('number','set_value',{entity_id,value:Number(v)});
         else await this.h.callService('select','select_option',{entity_id,option:v});
       }
@@ -279,6 +284,29 @@ class PanelClock extends HTMLElement {
       this.busy=false;this.render();
       if(failed)this.message('A setting failed. Check the panel and retry the remaining changes.');
     }
+  }
+  backgroundOptions(){
+    const menu=this.root.querySelector('[data-key="background"]');
+    if(!menu||menu.closest('label').hidden)return;
+    const {background,idleMode}=this.values, states=this.h.states;
+    const choices=Object.keys(states).filter(k=>k.startsWith('media_player.')&&k.length<=127);
+    if(background&&!choices.includes(background))choices.push(background);
+    const label=k=>states[k]?.attributes?.friendly_name||k;
+    const rows=choices.map(k=>[k,label(k)]).sort((a,b)=>a[1].localeCompare(b[1]));
+    const signature=JSON.stringify(rows);
+    if(menu.dataset.options!==signature){
+      menu.replaceChildren(new Option('None',''),...rows.map(([k,name])=>{
+        const option=new Option(name===k?k:name+' · '+k.slice(13),k);
+        option.title=k;return option;
+      }));
+      menu.dataset.options=signature;
+    }
+    menu.value=background;
+    const hint=this.root.querySelector('.backgroundHint');
+    hint.hidden=!background;
+    hint.textContent=idleMode&&idleMode!=='clock'?'Choose Clock under Playback → When idle to show this artwork.':
+      !states[background]?.attributes?.entity_picture?'No artwork available. The clock will use its normal background.':
+      'Shows this player’s artwork behind the idle clock.';
   }
   render(){
     if(!this.root.querySelector('.strip'))this.mount();
@@ -309,6 +337,8 @@ class PanelClock extends HTMLElement {
       else input.value=value;
       if(input.type==='range')input.nextElementSibling.textContent=value+(k==='fade'?' ms':'%');
     }
+    find('.backgroundHint').hidden=true;
+    this.backgroundOptions();
     const summaries={
       light:[v.auto==='on'?'Automatic':'',v.brightness==='0'?'Off':Number.isFinite(+v.brightness)&&v.brightness+'%'],
       clock:[v.hours==='on'?'24-hour':'12-hour',v.always==='on'?'Shown during playback':''],
@@ -548,6 +578,8 @@ class PanelClock extends HTMLElement {
           <summary class="setting"><ha-icon icon="mdi:clock-outline"></ha-icon><span>Clock<small></small></span><ha-icon icon="mdi:chevron-right"></ha-icon></summary>
           ${toggle('hours','24-hour time')}
           ${toggle('always','Show clock while playing')}
+          <label class="row">Background player<select data-key="background"></select></label>
+          <small class="backgroundHint" hidden></small>
           ${select('backdrop','Cover backdrop',backdrops)}
           ${select('color','Classic face color',Object.keys(colors))}
         </details>
@@ -597,6 +629,7 @@ class PanelClock extends HTMLElement {
       </details>
       <footer><button data-reset="yes">Reset preview</button><button class="apply" data-apply="yes"></button></footer>
       <div class="status" role="status"></div></ha-card>`;
+    this.root.querySelector('.clock').ontoggle=()=>this.backgroundOptions();
     this.mountPlayers();
     const strip=this.root.querySelector('.strip');
     strip.addEventListener('scroll',()=>{if(strip.clientWidth)this.positions[this.tab]=strip.scrollLeft});
@@ -605,17 +638,45 @@ class PanelClock extends HTMLElement {
     });
     observer.observe(strip);
   }
+  loadBackground(v){
+    const picture=v.idleMode==='clock'&&this.h.states[v.background]?.attributes?.entity_picture;
+    const key=picture?JSON.stringify([picture,v.fit]):'';
+    if(this.pictureKey===key)return;
+    this.pictureKey=key;
+    this.picturePixels=null;
+    if(!picture)return;
+    const img=new Image();
+    img.crossOrigin='anonymous';
+    img.referrerPolicy='no-referrer';
+    img.onload=()=>{
+      if(this.pictureKey!==key)return;
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=32;
+      const ctx=canvas.getContext('2d');
+      const ratio=32/(v.fit==='fit'?Math.max(img.width,img.height):Math.min(img.width,img.height));
+      const w=v.fit==='stretch'?32:img.width*ratio,h=v.fit==='stretch'?32:img.height*ratio;
+      ctx.drawImage(img,(32-w)/2,(32-h)/2,w,h);
+      const rgba=ctx.getImageData(0,0,32,32).data;
+      this.picturePixels=new Uint8Array(3072);
+      for(let i=0;i<1024;i++)this.picturePixels.set(rgba.subarray(4*i,4*i+3),3*i);
+      this.draw();
+    };
+    img.src=picture.startsWith('/')&&this.h.hassUrl?this.h.hassUrl(picture):picture;
+  }
   draw(all=true){
     if(!this.w||!this.isConnected||!this.root.querySelector('.main'))return;
     const v=this.values, cover=this.tab==='cover';
+    this.loadBackground(v);
+    const art=!cover&&this.picturePixels;
     const main=this.root.querySelector('.main');
     main.style.filter='brightness('+(this.draft.brightness==null?1:Math.sqrt(Number(v.brightness)/100))+')';
     const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:this.h.config.time_zone,hourCycle:'h23',hour:'numeric',minute:'numeric',second:'numeric',weekday:'short',month:'numeric',day:'numeric'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
     const weekday=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(parts.weekday);
     const layout=cover?v.coverLayout:v.layout;
     const paint=(canvas,f,mode)=>{
+      if(art)new Uint8Array(this.w.memory.buffer,this.w.background(),3072).set(art);
       const ptr=this.w.preview(faces.indexOf(f),layouts.indexOf(mode),backdrops.indexOf(v.backdrop),
-        cover&&v.color==='from the cover'?0xffb660:colors[v.color],+cover,+(v.hours==='on'),parts.hour,parts.minute,parts.second,weekday,parts.day,parts.month,...this.sky,+(v.progress==='on'),Number(v.saturation)||120);
+        cover&&v.color==='from the cover'?0xffb660:colors[v.color],art?2:+cover,+(v.hours==='on'),parts.hour,parts.minute,parts.second,weekday,parts.day,parts.month,...this.sky,+(cover&&v.progress==='on'),Number(v.saturation)||120);
       const pixels=new Uint8Array(this.w.memory.buffer,ptr,3072),ctx=canvas.getContext('2d'),step=canvas.width/32;
       ctx.fillStyle='#0b0913';ctx.fillRect(0,0,canvas.width,canvas.height);
       for(let i=0;i<1024;i++){
@@ -629,7 +690,7 @@ class PanelClock extends HTMLElement {
     const phase=phases[this.sky[2]]?.replaceAll('_',' ');
     const info=selected==='lunar'?(phase?title(phase):'Moon unavailable'):
       selected==='daylight'?(Number.isFinite(this.sky[0])?(this.sky[0]<-3?'Night':'Sun '+Math.round(this.sky[0])+'°'):'Estimated sky'):'Live preview';
-    this.root.querySelector('.stage small').textContent=(cover?'Sample cover':info)+' · '+title(displayedLayout(selected,layout));
+    this.root.querySelector('.stage small').textContent=(cover?'Sample cover':art?'Player artwork':info)+' · '+title(displayedLayout(selected,layout));
     if(all)this.root.querySelectorAll('.tile').forEach(btn=>{
       const tile=btn.dataset.face;
       const args=tile===tileFor(selected)?[selected,layout]:target(tile,displayedLayout(selected,layout));

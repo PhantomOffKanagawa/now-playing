@@ -2,6 +2,8 @@
 #include "screen.h"
 using namespace esphome::artpanel;
 static uint8_t pixels[BYTES];
+// Mode 2 uses a player picture copied here by the card before each draw.
+extern "C" uint8_t *background() { return pixels; }
 extern "C" uint8_t *preview(int face, int layout, int backdrop, int color, int over, int h24,
                             int hour, int minute, int second, int weekday, int day, int month, float elevation, float azimuth, int phase, int progress, int saturation) {
   Scene scene;
@@ -11,7 +13,7 @@ extern "C" uint8_t *preview(int face, int layout, int backdrop, int color, int o
   scene.hours24 = h24;
   scene.progressEnabled = progress;
   for (int i = 0; i < 3; ++i) scene.clockColor[i] = color >> (16 - 8*i);
-  for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+  if (over != 2) for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
     // Sample sleeve with a setting sun and two overlapping ridges.
     int ink = ((65+y*6)<<16) | ((39+y*2)<<8) | 145;
     if ((x-21)*(x-21)+(y-11)*(y-11) < 43) ink = 0xffb660;

@@ -33,6 +33,8 @@ esphome:
           w(id(auto_brightness), "auto-brightness"); w(id(clock_always), "clock-always"); w(id(hours24), "hours24"); w(id(words), "words"); w(id(progress), "progress"); w(id(keys_control), "keys-control"); w(id(local_api), "local-api"); w(id(check_certificates), "check-certificates");
           id(player).publish_state(p.kept_text("player")); id(ha_address).publish_state(p.kept_text("home-assistant")); id(update_from).publish_state(p.kept_text("updates"));
           id(spotify_client).publish_state(p.kept_text("spotify-client"));
+          id(clock_player).publish_state(p.kept_text("clock-player"));
+          p.clock_player(p.kept_text("clock-player"));
           p.player(p.kept_text("player")); p.update_address(p.kept_text("updates"));
           const int from = (int) p.kept("night-from"), to = (int) p.kept("night-to");
           id(night_from).make_call().set_time(from / 60, from % 60, 0).perform(); id(night_to).make_call().set_time(to / 60, to % 60, 0).perform();
@@ -111,6 +113,7 @@ output:
   - { platform: template, id: level, type: float, write_action: { lambda: 'id(np).changed();' } }
 
 text:
+  - { platform: template, id: clock_player, name: Clock background player, icon: mdi:image-outline, mode: text, min_length: 0, max_length: 127, optimistic: true, entity_category: config, on_value: { lambda: 'id(np).clock_player(x);' } }
   - { platform: template, id: player, name: Media player, icon: mdi:speaker, mode: text, min_length: 0, max_length: 255, optimistic: true, on_value: { lambda: 'id(np).player(x);' } }
   - { platform: template, id: ha_address, name: Home Assistant address, icon: mdi:home-import-outline, mode: text, min_length: 0, max_length: 120, optimistic: true, entity_category: config, on_value: { lambda: 'id(np).home_assistant(x);' } }
   - { platform: template, id: show_url, name: Show picture from address, icon: mdi:image-move, mode: text, min_length: 0, max_length: 250, optimistic: true, on_value: { lambda: 'if (!x.empty()) id(np).show_address(x, false, (uint32_t) id(np).kept("pushed-for"));' } }

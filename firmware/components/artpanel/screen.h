@@ -77,6 +77,7 @@ struct State {
   enum Idle : uint8_t { IDLE_CLOCK, IDLE_IMAGE, IDLE_COVER, IDLE_DARK } idle = IDLE_CLOCK;
   enum Paused : uint8_t { PAUSED_COVER, PAUSED_COVER_CLOCK, PAUSED_DIM, PAUSED_CLOCK } whenPaused = PAUSED_COVER_CLOCK;
   enum Night : uint8_t { NIGHT_DIM, NIGHT_CLOCK, NIGHT_DARK } atNight = NIGHT_DIM;
+  bool clockArt = false;  // The image buffer holds a player picture for the idle clock.
   /** A small clock over the cover while it plays. */
   bool clockAlways = false;
 };
@@ -98,7 +99,9 @@ inline void decide(const State &s, Scene &scene) {
       case State::IDLE_IMAGE: scene.base = s.haveImage ? Base::IMAGE : Base::CLOCK; break;
       case State::IDLE_COVER: scene.base = s.haveCover ? Base::COVER : Base::CLOCK; scene.level = .35f; break;
       case State::IDLE_DARK: scene.base = Base::DARK; break;
-      default: scene.base = Base::CLOCK;
+      default:
+        if (s.clockArt && !s.playing && !s.paused) { scene.base = Base::IMAGE; scene.clockOver = true; }
+        else scene.base = Base::CLOCK;
     }
   }
   if (s.night && s.atNight != State::NIGHT_DIM && !s.pushed) { scene.base = s.atNight == State::NIGHT_DARK ? Base::DARK : Base::CLOCK; scene.clockOver = false; scene.level = 1; }

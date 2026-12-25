@@ -164,6 +164,13 @@ static void deciding() {
   s.playing = false; s.paused = true; CHECK(scene(s).base == Base::COVER && scene(s).clockOver);  // paused: the cover with a clock
   s.whenPaused = State::PAUSED_DIM; CHECK(scene(s).level < .5f); s.whenPaused = State::PAUSED_CLOCK; CHECK(scene(s).base == Base::CLOCK && scene(s).progress < 0);
   State idle; CHECK(scene(idle).base == Base::CLOCK);
+  State art; art.clockArt = true;
+  CHECK(scene(art).base == Base::IMAGE && scene(art).clockOver && scene(art).progress < 0);
+  art.playing = true; CHECK(scene(art).base == Base::CLOCK);
+  art.haveCover = true; CHECK(scene(art).base == Base::COVER && !scene(art).clockOver);
+  art.playing = false; art.paused = true; CHECK(scene(art).base == Base::COVER);
+  art.paused = false; art.night = true; art.atNight = State::NIGHT_CLOCK; CHECK(scene(art).base == Base::CLOCK);
+  art.night = false; art.idle = State::IDLE_IMAGE; art.haveImage = true; CHECK(!scene(art).clockOver);
   idle.idle = State::IDLE_IMAGE; CHECK(scene(idle).base == Base::CLOCK); idle.haveImage = true; CHECK(scene(idle).base == Base::IMAGE);
   idle.idle = State::IDLE_DARK; CHECK(scene(idle).base == Base::DARK);
   State night = s; night.paused = false; night.playing = true; night.night = true; night.atNight = State::NIGHT_CLOCK; CHECK(scene(night).base == Base::CLOCK);

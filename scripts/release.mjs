@@ -49,6 +49,10 @@ export function releaseNotes(now, signedWith) {
   const n = releaseNames();
   return [
     `${TITLE} ${now} for the Pimoroni Cosmic Unicorn.`, '',
+    ...(now === '0.4.6' ? [
+      '## Idle clock artwork', '',
+      'Update both firmware and Now Playing Card. Under **Display settings → Clock → Background player**, choose a media player such as a Frame TV in Art Mode. Preview its artwork and apply it to the idle clock without adding a playback source.', '',
+    ] : []),
     ...(now === '0.4.5' ? [
       '## Spotify', '',
       '- Open Players & Spotify → Spotify to read the full panel status. The setup link goes directly to nowplaying.spooo.ky.',

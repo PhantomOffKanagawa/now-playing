@@ -113,10 +113,15 @@ void ArtPanel::decide_scene() {
   night_ = (byClock && t.valid && atNight(t.hour * 60 + t.minute, (int) kept("night-from"), (int) kept("night-to"))) || (byLight && !std::isnan(room) && darkRoom); s.night = night_;
   scene.progressEnabled = kept("progress") > 0;
   scene.progress = scene.progressEnabled ? media.progress(epoch, millis()) : -1;
+  s.clockArt = clockReady_ && t.valid;
   decide(s, scene);
   t.elevation = sunElevation; t.azimuth = sunAzimuth; t.phase = lunarPhase;
   scene.layout = layoutOf(kept_text(scene.clockOver ? "over-layout" : "layout").c_str());
   scene.face = faceOf(kept_text("face").c_str(), Face::LARGE); scene.overFace = faceOf(kept_text("over-face").c_str(), Face::CORNER); scene.backdrop = backdropOf(kept_text("clock-backdrop").c_str());
+  if (scene.base == Base::IMAGE && scene.clockOver) {
+    scene.layout = layoutOf(kept_text("layout").c_str()); scene.overFace = scene.face;
+    scene.progressEnabled = false; scene.progress = -1;
+  }
   scene.hours24 = kept("hours24") > 0; scene.fade = (uint16_t) kept("fade");
   static const struct { const char *name; uint8_t c[3]; } COLORS[] = {{"white", {255, 255, 255}}, {"warm white", {255, 196, 140}}, {"red", {255, 40, 30}}, {"orange", {255, 130, 20}}, {"yellow", {255, 220, 40}}, {"green", {60, 230, 90}}, {"blue", {60, 120, 255}}, {"purple", {190, 80, 255}}};
   const std::string color = kept_text("clock-color"); const uint8_t *c = accent_; bool found = false;
@@ -150,14 +155,25 @@ void ArtPanel::follow_cover() {
 }
 
 /** The idle picture, frame by frame from its file, while it is what the LEDs show. */
+static uint8_t idleFrame[IDLE_FRAME];  // Both idle modes share this buffer. Player artwork stays in RAM.
 void ArtPanel::play_idle() {
+  if (fetch_ && !clockPicture_.empty() && !pushed_ && !now().active() && kept_text("idle") == "clock") {
+    idleShown_ = false;
+    if (clockPending_ && image(idleFrame + 2, true)) { clockReady_ = true; clockPending_ = false; decideAt_ = 0; }
+    if (clockPending_ || clockReady_ || fetch_->busy() || (clockRetry_ && (int32_t)(millis() - clockRetry_) < 0)) return;
+    const auto address = coverAddress(home_assistant_base(), clockPicture_);
+    clockRetry_ = millis() + 30000;
+    if (!address.empty()) { clockFetching_ = true; fetch_->start(address, CLOCK_ART, 0); }
+    return;
+  }
   const bool wanted = haveImage_ && !pushed_ && !now().active() && kept_text("idle") == "picture" && !night_;
   if (!wanted) { idleShown_ = false; return; }
   if (idleShown_ && (idleFrames_ <= 1 || (int32_t) (millis() - idleNext_) < 0)) return;
-  static uint8_t frame[IDLE_FRAME]; const int k = idleShown_ ? idleAt_ : 0;
-  if (board::readAt(IDLE_FILE, 4 + (long) k * IDLE_FRAME, frame, IDLE_FRAME) != IDLE_FRAME) { haveImage_ = false; return; }
-  if (!image(frame + 2, !idleShown_)) return;  // the second core has not taken the last one: next time
-  const uint32_t ms = frame[0] | frame[1] << 8; idleNext_ = millis() + (ms ? ms : 100); idleAt_ = (k + 1) % (idleFrames_ ? idleFrames_ : 1); idleShown_ = true;
+  clockReady_ = clockPending_ = clockFetching_ = false;
+  const int k = idleShown_ ? idleAt_ : 0;
+  if (board::readAt(IDLE_FILE, 4 + (long) k * IDLE_FRAME, idleFrame, IDLE_FRAME) != IDLE_FRAME) { haveImage_ = false; return; }
+  if (!image(idleFrame + 2, !idleShown_)) return;  // the second core has not taken the last one: next time
+  const uint32_t ms = idleFrame[0] | idleFrame[1] << 8; idleNext_ = millis() + (ms ? ms : 100); idleAt_ = (k + 1) % (idleFrames_ ? idleFrames_ : 1); idleShown_ = true;
 }
 
 void ArtPanel::handle_keys() {
@@ -247,10 +263,13 @@ bool sink(void *user, const uint8_t *rgb, uint32_t ms, int index) {
 Decoded ArtPanel::take_picture(Window &window, Target target, const char *from) {
   // A cover is decoded straight into coverRgb_: the second core drew from its own copy, and a cover that fails is no cover any more.
   Look l = look(); l.frames = target == IDLE ? 48 : 1; uint8_t *first = target == COVER ? coverRgb_ : fetch_->pushed();
+  if (target == CLOCK_ART) first = idleFrame + 2;
   Sink s{target, first};
   const Decoded d = decodePicture(window, l, sink, &s);
   if (!d.ok) { if (target == IDLE) board::remove(IDLE_NEW); return d; }
   switch (target) {
+    case CLOCK_ART:
+      clockPending_ = clockFetching_; clockFetching_ = false; break;
     case COVER:
       accentOf(coverRgb_, accent_); haveCover_ = true;
       if (pushed_ && !pushedUntil_) pushed_ = false;  // a picture that stays until the next cover
@@ -265,9 +284,10 @@ Decoded ArtPanel::take_picture(Window &window, Target target, const char *from) 
 }
 
 void ArtPanel::fetched(Target target, const Decoded &d, const char *from, long bytes, uint32_t ms, int before, int least, int after) {
-  static const char *const WHAT[] = {"cover", "picture", "idle picture"}; char text[200];
+  static const char *const WHAT[] = {"cover", "picture", "idle picture", "clock background"}; char text[200];
   if (d.ok) snprintf(text, sizeof text, "%s: %s %dx%d%s, %ld KB in %u ms; memory free %d KB before, %d KB least, %d KB after", WHAT[target], kindName(d.kind), d.width, d.height, d.kind == Kind::JPEG && d.scale > 1 ? (d.scale == 8 ? " at 1/8" : d.scale == 4 ? " at 1/4" : " at 1/2") : d.frames > 1 ? " animated" : "", (bytes + 1023) / 1024, (unsigned) ms, before / 1024, least / 1024, after / 1024);
   else snprintf(text, sizeof text, "%s failed: %s", WHAT[target], d.why);
+  if (target == CLOCK_ART) from = "clock background player";  // Never log the signed picture URL.
   lastPicture_ = text; if (d.ok) ESP_LOGI(TAG, "%s (from %.60s)", text, from); else ESP_LOGW(TAG, "%s (from %.60s)", text, from);
   if (!d.ok && target == COVER) {
     haveCover_ = false; decideAt_ = 0;
@@ -296,7 +316,7 @@ std::string ArtPanel::home_assistant_base() const {
 void ArtPanel::home_assistant(const std::string &address) {
   std::string a = address; while (!a.empty() && (a.back() == '/' || a.back() == ' ')) a.pop_back(); while (!a.empty() && a.front() == ' ') a.erase(0, 1);
   if (!a.empty() && a.compare(0, 7, "http://") && a.compare(0, 8, "https://")) a = "http://" + a;
-  keep("home-assistant", a); coverKey_.clear();
+  keep("home-assistant", a); fetch_again();
 }
 
 std::string ArtPanel::state_json() const {

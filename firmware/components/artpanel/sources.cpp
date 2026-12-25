@@ -44,6 +44,33 @@ int ArtPanel::player_ids(const std::string &text, std::string ids[MAX_PLAYERS]) 
   return n;
 }
 
+// Follow only the picture. This subscription never participates in playback or key routing.
+void ArtPanel::clock_player(const std::string &entity) {
+  if (!recalled()) return;
+  static char id[128] = "";
+  static int index = -1;
+  if (!entity.empty() && (entity.size() <= 13 || entity.size() >= sizeof id || entity.compare(0, 13, "media_player.") ||
+      entity.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_", 13) != std::string::npos)) return;
+  keep("clock-player", entity);
+  auto *server = api::global_api_server;
+  if (!server || entity == id || (entity.empty() && index < 0)) return;
+  clockPicture_.clear(); reset_clock_art();
+  snprintf(id, sizeof id, "%s", entity.empty() ? NONE : entity.c_str());
+  if (index < 0) {
+    index = 0; while (server->get_state_sub(index)) index++;
+    server->subscribe_home_assistant_state(id, attributeName(PICTURE), [this](StringRef value) {
+      const std::string picture = kept_text("clock-player").empty() || value.empty() ? "" : value.c_str();
+      if (picture == clockPicture_) return;
+      clockPicture_ = picture == "None" || picture.size() > 1024 ? "" : picture;
+      reset_clock_art();
+    });
+  } else {
+    auto *sub = const_cast<api::APIServer::HomeAssistantStateSubscription *>(server->get_state_sub(index));
+    sub->entity_id_len = (uint16_t) strlen(id);
+  }
+  for (auto &client : server->active_clients()) { int &at = client.get()->*reach(SubsAt()); if (at < 0 || at > index) at = index; }
+}
+
 void ArtPanel::player(const std::string &entity) {
   if (!recalled()) return;  // the text entity starts empty, before what is kept was read
   std::string ids[MAX_PLAYERS]; const int n = player_ids(entity, ids);
