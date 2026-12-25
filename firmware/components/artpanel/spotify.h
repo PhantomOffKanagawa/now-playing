@@ -14,6 +14,12 @@
 namespace esphome {
 namespace artpanel {
 
+inline bool shouldStepSpotify(bool inFlight, bool pictureBusy) {
+  // Fetch waits for an active response before opening a connection. Keep
+  // reading it (including its timeout), but defer new polls until Fetch finishes.
+  return inFlight || !pictureBusy;
+}
+
 /** A text for an address or a form: letters, digits and -._~ stay, everything else is %XX. */
 inline std::string urlEncode(const std::string &s) {
   std::string out; char hex[4];
