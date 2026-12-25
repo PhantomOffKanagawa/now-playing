@@ -5,6 +5,8 @@ const browser=await chromium.launch();
 try{
 const p=await browser.newPage({viewport:{width:390,height:850}});
 p.on('pageerror',console.error);
+await p.route('https://ha.test/**',route=>route.fulfill({contentType:'text/html',body:'<body></body>'}));
+await p.goto('https://ha.test/');
 await p.setContent('<body style="margin:6px"><now-playing-clock></now-playing-clock></body>');
 await p.addScriptTag({path:'build/now-playing-clock.js',type:'module'});
 await p.evaluate(async()=>{
@@ -179,5 +181,41 @@ assert(await p.locator('.picker').evaluate(el=>el.scrollWidth<=el.clientWidth+1&
 await p.keyboard.press('Escape');
 await p.click('.chooseSpotify');
 assert(await p.locator('.spotify').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth));
+await p.keyboard.press('Escape');
+await p.click('[data-reset]');
+await p.route('https://ha.test/api/media_player_proxy/**',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="red"/></svg>'}));
+const bg=p.locator('[data-key=background]');
+assert(await bg.evaluate(el=>el.closest('label').hidden));
+await p.evaluate(()=>{
+ const c=document.querySelector('now-playing-clock');
+ c.h.states['text.now_playing_example_clock_background_player']={state:'',attributes:{}};
+ c.h.states['media_player.example_frame_tv']={state:'on',attributes:{friendly_name:'Example Frame TV',media_title:'Art Mode',art_mode_status:'on',entity_picture:'/api/media_player_proxy/media_player.example_frame_tv?token=dummy&cache=a'}};
+ c.hass=c.h;
+});
+await p.click('.display>summary');
+await p.click('.clock>summary');
+await p.click('[data-tab=idle]');
+await bg.selectOption('media_player.example_frame_tv');
+await p.waitForFunction(()=>document.querySelector('now-playing-clock').picturePixels?.[0]===255);
+assert.match(await p.locator('.stage small').textContent(),/Player artwork/);
+const request=p.waitForRequest(r=>r.url().endsWith('&cache=b'));
+await p.evaluate(()=>{
+ const c=document.querySelector('now-playing-clock');
+ c.h.states['media_player.example_frame_tv'].attributes.entity_picture='/api/media_player_proxy/media_player.example_frame_tv?token=dummy&cache=b';
+ c.hass=c.h;
+});
+await request;
+await p.click('[data-apply]');
+assert.deepEqual(await p.evaluate(()=>actions.at(-1)),['text','set_value',{entity_id:'text.now_playing_example_clock_background_player',value:'media_player.example_frame_tv'}]);
+await p.evaluate(()=>{
+ const c=document.querySelector('now-playing-clock');
+ c.h.states['text.now_playing_example_clock_background_player'].state='media_player.example_frame_tv';
+ delete c.h.states['media_player.example_frame_tv'].attributes.entity_picture;
+ c.hass=c.h;
+});
+assert.match(await p.locator('.backgroundHint').textContent(),/No artwork/);
+await bg.selectOption('');
+await p.click('[data-apply]');
+assert.deepEqual(await p.evaluate(()=>actions.at(-1)),['text','set_value',{entity_id:'text.now_playing_example_clock_background_player',value:''}]);
 }finally{await browser.close()}
 })();

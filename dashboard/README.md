@@ -39,6 +39,12 @@ Track title, artist, album, playback state, duration and progress come from the 
 
 The Classic tile groups the original large, stacked, bar and corner designs. Both tabs retain their own layout and gallery position. Arrows select adjacent faces, wrapping between Classic and Daylight.
 
+## Clock background
+
+With firmware and card 0.4.6 or later, open **Display settings → Clock → Background player**. Pick a media player that exposes artwork, then choose **Apply to panel**. Set **Playback → When idle** to **Clock**. Choose **None** to remove the background.
+
+For a Frame TV in Art Mode, pick its media player even if its state is simply **on**. The panel follows the player’s `entity_picture` directly through Home Assistant. It keeps working when the dashboard is closed. The TV does not take a playback slot or receive playback controls from this setting. The panel uses your idle face and layout, plus the cover fit, saturation and clock backdrop settings. If artwork is missing or fails to load, the regular clock remains visible. The card preview depends on the browser being able to load the image.
+
 ## Players & Spotify
 
 Open **Media players** to search by name or entity ID and choose up to four. **Music Assistant only** filters available players using Home Assistant integration metadata. Selected players stay visible even when filtered or unavailable. **Save** writes the list independently of clock changes. **Cancel** discards local edits.

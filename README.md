@@ -112,6 +112,7 @@ switch **Keys control the player** on the panel turns this off; the keys then on
 |---|---|
 | Panel (light) | On, off and brightness. |
 | Media player, Home Assistant address (text) | What the panel follows (up to four players), and how it reaches Home Assistant (empty: guessed from where it connects from). |
+| Clock background player (text) | Optional media player whose artwork appears behind the idle clock. Pick it under **Display settings → Clock → Background player** in the [card](dashboard/README.md#clock-background). |
 | Show picture from address, Idle picture from address (text) | Shows the picture at an address now, or keeps it for when nothing plays. |
 | When nothing plays, When paused, Clock face, Clock face over the cover, Clock layout, Clock layout over the cover, Clock backdrop, Clock color, Cover fit (select) | What the LEDs show, and how; the backdrop (a plate, an outline, a shadow) keeps the clock readable over a cover. |
 | Night mode, At night, Night begins, Night ends, Night brightness, Night below room light | Night by the clock and/or the room's light. |

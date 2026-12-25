@@ -31,6 +31,7 @@ class ArtPanel : public Component, public Panel {
   /** How many media players the panel follows at most. */
   static constexpr int MAX_PLAYERS = 4;
   /** The media players to follow, such as media_player.living_room, up to MAX_PLAYERS separated by spaces; empty: none (sources.cpp). */
+  void clock_player(const std::string &entity);
   void player(const std::string &entity);
   static int player_ids(const std::string &text, std::string ids[MAX_PLAYERS]);
   /** How the panel reaches Home Assistant for covers, such as http://192.168.1.10:8123. */
@@ -38,7 +39,7 @@ class ArtPanel : public Component, public Panel {
   /** Shows the picture at an address: now (for `seconds`, 0 until the next cover) or as the picture for when nothing plays. */
   void show_address(const std::string &address, bool idle, uint32_t seconds);
   void forget_idle();
-  void fetch_again() { coverKey_.clear(); }
+  void fetch_again() { coverKey_.clear(); reset_clock_art(); }
   /** The title and artist pass once, now (the button Show title, and key D). */
   void show_title() { if (now().active()) { wordsWanted_ = now_playing(); wordsAt_ = millis() | 1; } }
   /** Whether the keys may act on the player: allowed, a player chosen, and Home Assistant connected. */
@@ -90,7 +91,7 @@ class ArtPanel : public Component, public Panel {
 
   // ---- for fetch.cpp and api.cpp
   /** A picture arrived for `target` (COVER, PUSHED or IDLE): decode it from `window`. */
-  enum Target : uint8_t { COVER, PUSHED, IDLE };
+  enum Target : uint8_t { COVER, PUSHED, IDLE, CLOCK_ART };
   Decoded take_picture(Window &window, Target target, const char *from);
   void fetched(Target target, const Decoded &d, const char *from, long bytes, uint32_t ms, int before, int least, int after);
   /** For spotify.cpp: whether a cover is being fetched (one connection at a time), and the clock in seconds since 1970, 0 when unknown. */
@@ -113,6 +114,13 @@ class ArtPanel : public Component, public Panel {
   bool haveCover_ = false, pushed_ = false, haveImage_ = false, pendingCover_ = false, hotspot_ = false, listened_ = false, night_ = false, lightOn_ = true;
   uint8_t coverRgb_[BYTES], accent_[3] = {255, 255, 255}; float lightLevel_ = .5f; int least_ = 1 << 30;
   // The idle picture, played from its file: how many frames, which one is next and when.
+  void reset_clock_art() {
+    clockReady_ = clockPending_ = clockFetching_ = false;
+    clockRetry_ = decideAt_ = 0;
+  }
+  std::string clockPicture_;
+  uint32_t clockRetry_ = 0;
+  bool clockReady_ = false, clockPending_ = false, clockFetching_ = false;
   int idleFrames_ = 0, idleAt_ = 0; uint32_t idleNext_ = 0; bool idleShown_ = false;
   int wantedBrightness_ = -1; bool playerAsked_ = false, spotifyAsked_ = false;
   uint32_t actions_ = 0; Fetch *fetch_ = nullptr; SpotifyLink *spotify_ = nullptr; std::string shownTitle_; time::RealTimeClock *clock_ = nullptr; http_request::HttpRequestUpdate *newer_ = nullptr;
