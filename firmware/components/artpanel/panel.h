@@ -89,7 +89,7 @@ class Panel {
   /** Between the two cores without atomics, which the chip's cores do not have: one writes and the other reads each of these, and a barrier keeps the order. */
   static void fence() { __sync_synchronize(); }
   Screen screen_; Scene scene_; volatile uint32_t seq_ = 0;
-  uint8_t inbox_[BYTES], shown_[BYTES]; volatile uint8_t box_ = 0;
+  FramePixels inbox_{}, shown_{}; volatile uint8_t box_ = 0;
   char wordsIn_[200] = ""; volatile bool wordsNew_ = false;
   char note_[2][16] = {"", ""}; volatile uint32_t noteUntil_ = 0;
   volatile uint16_t pressed_[16]{}; volatile uint8_t keysIn_ = 0, keysOut_ = 0;  // keys pressed on the second core, read on the first

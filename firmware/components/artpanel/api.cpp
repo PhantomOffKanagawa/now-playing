@@ -13,12 +13,33 @@
 #include "esphome/components/web_server_base/web_server_base.h"
 #include "esphome/core/application.h"
 #include "esphome/core/log.h"
+#ifdef USE_ESP32
+#include <esp_system.h>
+#else
 #include <Arduino.h>
+#endif
 
 namespace esphome {
 namespace artpanel {
 
 namespace {
+#ifdef USE_ESP32
+using String = std::string;
+static String path(AsyncWebServerRequest *request) {
+  char buffer[AsyncWebServerRequest::URL_BUF_SIZE];
+  return request->url_to(buffer).c_str();
+}
+// IDF processes requests sequentially on its HTTP task.
+static bool refused;
+static bool busy(AsyncWebServerRequest *) { return refused; }
+static void refuse(AsyncWebServerRequest *, bool value) { refused = value; }
+static int availableHeap() { return esp_get_free_heap_size(); }
+#else
+static String path(AsyncWebServerRequest *r) { return r->url(); }
+static bool busy(AsyncWebServerRequest *r) { return r->_tempObject; }
+static void refuse(AsyncWebServerRequest *r, bool value) { r->_tempObject = value ? (void *)1 : nullptr; }
+static int availableHeap() { return rp2040.getFreeHeap(); }
+#endif
 /** The largest picture that can be sent whole, and how much memory has to stay free beside it for decoding it. */
 constexpr size_t MOST = 96 * 1024, BESIDE = 60 * 1024;
 
@@ -28,6 +49,12 @@ struct Ask {
 };
 Ask ask;
 /** A picture that arrives in the body of a request. 0: free, 1: arriving, 2: complete (the loop's), 3: refused. */
+#ifdef USE_ESP32
+static Mutex uploadMutex;
+#define UPLOAD_LOCK LockGuard uploadLock(uploadMutex)
+#else
+#define UPLOAD_LOCK
+#endif
 volatile uint8_t upload = 0; uint8_t *file = nullptr; size_t size = 0, room = 0; bool whole = false; volatile uint32_t pieceAt = 0; ArtPanel::Target fileTarget = ArtPanel::PUSHED; uint32_t fileSeconds = 0;
 /** The state as JSON, written by the loop once a second into one of two buffers while the other one may be read. */
 std::string states[2]; volatile int stateNow = 0;
@@ -53,7 +80,11 @@ void reply(AsyncWebServerRequest *request, int code, const char *message) {
   request->send(code, "application/json", text);
 }
 const char *param(AsyncWebServerRequest *request, const char *name) {
-  const AsyncWebParameter *p = request->getParam(name); if (!p) p = request->getParam(name, true); return p ? p->value().c_str() : nullptr;
+  const AsyncWebParameter *p = request->getParam(name);
+#ifndef USE_ESP32
+  if (!p) p = request->getParam(name, true);
+#endif
+  return p ? p->value().c_str() : nullptr;
 }
 ArtPanel::Target targetOf(AsyncWebServerRequest *request) { const char *t = param(request, "target"); return t && !strcmp(t, "idle") ? ArtPanel::IDLE : ArtPanel::PUSHED; }
 uint32_t secondsOf(AsyncWebServerRequest *request) { const char *t = param(request, "seconds"); return t ? (uint32_t) strtoul(t, nullptr, 10) : (uint32_t) -1; }
@@ -61,13 +92,14 @@ uint32_t secondsOf(AsyncWebServerRequest *request) { const char *t = param(reque
 /** Takes a piece of a picture; the first piece decides whether there is room for it. `bound`: how long the picture is at most (the body; for a
  *  form, the whole form). `last`: the last piece of a file in a form, whose length is only known then. */
 void take(AsyncWebServerRequest *request, const uint8_t *data, size_t len, size_t index, size_t bound, bool last) {
+  UPLOAD_LOCK;
   if (index == 0) {
-    if (upload != 0) { request->_tempObject = (void *) 1; return; }  // busy with another one: refused in handleRequest
+    if (upload != 0) { refuse(request, true); return; }  // busy with another one: refused in handleRequest
     pieceAt = millis();
-    if (!bound || bound > MOST || (size_t) rp2040.getFreeHeap() < bound + BESIDE || !(file = (uint8_t *) malloc(bound))) { upload = 3; room = bound; return; }
+    if (!bound || bound > MOST || (size_t) availableHeap() < bound + BESIDE || !(file = (uint8_t *) esphome::artpanel::pixelMemory(bound))) { upload = 3; room = bound; return; }
     upload = 1; size = 0; room = bound; whole = false; fileTarget = targetOf(request); fileSeconds = secondsOf(request);
   }
-  if (upload != 1 || request->_tempObject) return;
+  if (upload != 1 || busy(request)) return;
   if (size + len > room) len = room - size;
   memcpy(file + size, data, len); size += len; pieceAt = millis();
   if (last || size == room) whole = true;
@@ -75,12 +107,12 @@ void take(AsyncWebServerRequest *request, const uint8_t *data, size_t len, size_
 
 class Api : public AsyncWebHandler {
  public:
-  bool canHandle(AsyncWebServerRequest *request) const override { const String &u = request->url(); return u.startsWith("/api/") || u == "/image"; }
+  bool canHandle(AsyncWebServerRequest *request) const override { const String &u = path(request); return !strncmp(u.c_str(), "/api/", 5) || u == "/image"; }
   bool isRequestHandlerTrivial() const override { return false; }
-  void handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) override { if (enabled && request->url() == "/api/image") take(request, data, len, index, total, false); }
-  void handleUpload(AsyncWebServerRequest *request, const String &, size_t index, uint8_t *data, size_t len, bool last) override { if (enabled && request->url() == "/api/image") take(request, data, len, index, request->contentLength(), last); }
+  void handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) override { if (enabled && path(request) == "/api/image") take(request, data, len, index, total, false); }
+  void handleUpload(AsyncWebServerRequest *request, const String &, size_t index, uint8_t *data, size_t len, bool last) override { if (enabled && path(request) == "/api/image") take(request, data, len, index, request->contentLength(), last); }
   void handleRequest(AsyncWebServerRequest *request) override {
-    const String &url = request->url(); const bool post = request->method() == HTTP_POST;
+    const String &url = path(request); const bool post = request->method() == HTTP_POST;
     if (!enabled) return reply(request, 403, "The local API is turned off (switch Local API)");
     if (url == "/image") return request->send(200, "text/html", PAGE);
     if (url == "/api/openapi.json") return request->send(200, "application/json", OPENAPI);
@@ -89,7 +121,8 @@ class Api : public AsyncWebHandler {
     if (url == "/api/frame.png") return frame(request, true);
     if (!post) return reply(request, 405, "Use POST");
     if (url == "/api/image") {
-      if (request->_tempObject) { request->_tempObject = nullptr; return reply(request, 503, "Busy with another picture: try again in a moment"); }
+      UPLOAD_LOCK;
+      if (busy(request)) { refuse(request, false); return reply(request, 503, "Busy with another picture: try again in a moment"); }
       if (upload == 3) { upload = 0; char why[120]; snprintf(why, sizeof why, room > MOST ? "Too large: at most %u KB" : room ? "Too little memory free for a picture of %u KB now" : "No picture in the body", (unsigned) (room > MOST ? MOST / 1024 : (room + 1023) / 1024)); return reply(request, room > MOST ? 413 : 503, why); }
       if (upload != 1 || !whole || !size) { if (upload == 1) { free(file); file = nullptr; upload = 0; } return reply(request, 400, "The picture did not arrive whole"); }
       upload = 2; return reply(request, 202, "Taken: it shows in a moment");
@@ -120,7 +153,7 @@ class Api : public AsyncWebHandler {
 
 static ArtPanel *panel;
 void Api::frame(AsyncWebServerRequest *request, bool png) {
-  static uint8_t bmp[SNAPSHOT_SIZE]; const uint8_t *rgb = panel->shown(); const uint32_t all = 54 + BYTES;
+  static Pixels<SNAPSHOT_SIZE> buffer; uint8_t *bmp = buffer; const uint8_t *rgb = panel->shown(); const uint32_t all = 54 + BYTES;
   if (png) {
     snapshotPng(bmp, rgb);
     auto *response = request->beginResponse(200, "image/png", bmp, SNAPSHOT_SIZE);
@@ -139,12 +172,15 @@ void ArtPanel::open_api() { panel = this; static Api api; web_server_base::globa
 void ArtPanel::answer_api() {
   enabled = kept("local-api") > 0;
   static uint32_t wrote = 0; if (!wrote || millis() - wrote > 1000) { wrote = millis() | 1; const int other = 1 - stateNow; states[other] = state_json(); stateNow = other; }
+  {
+  UPLOAD_LOCK;
   // A sender that went away in the middle of a picture leaves it unfinished: after 15 s without a piece it is let go.
-  if (upload == 1 && pieceAt && millis() - pieceAt > 15000) { uint8_t *gone = nullptr; noInterrupts(); if (upload == 1) { gone = file; file = nullptr; upload = 0; } interrupts(); free(gone); }
+  if (upload == 1 && pieceAt && millis() - pieceAt > 15000) { uint8_t *gone = nullptr; { InterruptLock lock; if (upload == 1) { gone = file; file = nullptr; upload = 0; } } free(gone); }
   if (upload == 3 && pieceAt && millis() - pieceAt > 15000) upload = 0;
   if (upload == 2) {
     if (fileTarget == PUSHED) pushedUntil_ = fileSeconds == (uint32_t) -1 ? (millis() + (uint32_t) kept("pushed-for") * 1000) | 1 : fileSeconds ? (millis() + fileSeconds * 1000) | 1 : 0;
     fetch_->take(file, (int) size, fileTarget); free(file); file = nullptr; upload = 0;
+  }
   }
   if (!ask.ready) return;
   switch (ask.what) {

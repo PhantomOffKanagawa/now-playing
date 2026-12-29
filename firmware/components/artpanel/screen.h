@@ -110,8 +110,16 @@ inline void decide(const State &s, Scene &scene) {
 
 /** Draws pictures. All of it belongs to the second core; the first core hands over through Panel (panel.h). */
 class Screen {
+  // Faces use a 32-unit grid. Blend into each physical LED independently
+  // so native-resolution artwork stays sharp under translucent overlays.
+  static constexpr int W = DESIGN, H = DESIGN, SCALE = artpanel::W / DESIGN;
+  template<class Paint> static void cell(uint8_t *out, int x, int y, Paint paint) {
+    if (x < 0 || x >= W || y < 0 || y >= H) return;
+    for (int j = 0; j < SCALE; j++) for (int i = 0; i < SCALE; i++)
+      paint(out + ((y * SCALE + j) * artpanel::W + x * SCALE + i) * 3);
+  }
  public:
-  Screen() { memset(cover_, 0, sizeof cover_); memset(image_, 0, sizeof image_); memset(shown_, 0, sizeof shown_); memset(from_, 0, sizeof from_); }
+  Screen() = default;
 
   /** A new cover: the picture fades over to it. */
   void cover(const uint8_t *rgb, uint32_t now) { memcpy(cover_, rgb, BYTES); change(now); }
@@ -155,11 +163,13 @@ class Screen {
   }
   /** Text in the middle of a line, shifted by dx. */
   static void centered(uint8_t *rgb, const char *s, int y, const uint8_t c[3], int dx = 0) { text(rgb, s, (W - Font::get().width(s)) / 2 + dx, y, c); }
-  static void dot(uint8_t *rgb, int x, int y, const uint8_t c[3]) { if (c && x >= 0 && x < W && y >= 0 && y < H) memcpy(rgb + (y * W + x) * 3, c, 3); }
+  static void dot(uint8_t *rgb, int x, int y, const uint8_t c[3]) { if (c) cell(rgb,x,y,[&](uint8_t *p) { memcpy(p,c,3); }); }
   /** Darkens a rectangle to `keep` of its light, for a plate behind letters. */
   static void shade(uint8_t *rgb, int x, int y, int w, int h, float keep) {
     const Linear &L = Linear::get(); const int k = (int) (keep * 256);
-    for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) if (i >= 0 && i < W && j >= 0 && j < H) for (int c = 0; c < 3; c++) { uint8_t &v = rgb[(j * W + i) * 3 + c]; v = L.to8[L.from8[v] * k >> 8]; }
+    for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) cell(rgb,i,j,[&](uint8_t *p) {
+      for (int c = 0; c < 3; c++) p[c] = L.to8[L.from8[p[c]] * k >> 8];
+    });
   }
   static void dim(uint8_t *rgb, float level) { const Linear &L = Linear::get(); const int k = (int) (level * 256); for (int i = 0; i < BYTES; i++) rgb[i] = L.to8[L.from8[rgb[i]] * k >> 8]; }
 
@@ -237,9 +247,10 @@ class Screen {
             auto paint = [&](int u, int v, const uint8_t *color, int alpha) {
               if (ink != pink) { dot(out, u, v, ink); return; }
               // Only the unshifted color pass reaches here, wholly inside the panel.
-              uint8_t *pixel = out + (v * W + u) * 3;
+              cell(out,u,v,[&](uint8_t *pixel) {
               for (int k = 0; k < 3; k++)
                 pixel[k] = light.to8[(light.from8[pixel[k]] * (256 - alpha) + light.from8[color[k]] * alpha) >> 8];
+              });
             };
             if (face == Face::DISCO) {
               const auto &tile = tiles[(i + j + 2 * n + row + t.second / 4) % 5];
@@ -655,16 +666,17 @@ class Screen {
       const float x = x0 + dx * s / steps - .5f, y = y0 + dy * s / steps - .5f; const int ix = (int) floorf(x), iy = (int) floorf(y); const float fx = x - ix, fy = y - iy;
       const float share[4] = {(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy};
       for (int k = 0; k < 4; k++) {
-        const int px = ix + (k & 1), py = iy + (k >> 1); if (px < 0 || px >= W || py < 0 || py >= H) continue; uint8_t *p = rgb + (py * W + px) * 3;
+        const int px = ix + (k & 1), py = iy + (k >> 1); if (px < 0 || px >= W || py < 0 || py >= H) continue; cell(rgb,px,py,[&](uint8_t *p) {
         for (int ch = 0; ch < 3; ch++) { const int have = L.from8[p[ch]], want = L.from8[c[ch]], v = have + (int) ((want - have) * fminf(1, share[k] * 1.6f)); if (v > have) p[ch] = L.to8[v]; }
+        });
       }
     }
   }
   /** A thin bar along the bottom: what has played in the color, the rest faint. */
   static void bar(uint8_t *rgb, float progress, const uint8_t c[3]) {
-    const float done = progress * W; const Linear &L = Linear::get();
-    for (int x = 0; x < W; x++) {
-      const float part = fminf(1, fmaxf(0, done - x)); uint8_t *p = rgb + ((H - 1) * W + x) * 3;
+    const float done = progress * artpanel::W; const Linear &L = Linear::get();
+    for (int x = 0; x < artpanel::W; x++) {
+      const float part = fminf(1, fmaxf(0, done - x)); uint8_t *p = rgb + ((artpanel::H - 1) * artpanel::W + x) * 3;
       for (int k = 0; k < 3; k++) { const int faint = L.from8[c[k]] / 12; p[k] = L.to8[(int) (faint + (L.from8[c[k]] - faint) * part)]; }
     }
   }
@@ -679,7 +691,7 @@ class Screen {
     if (x + wide < 0) { words_[0] = 0; return; }
     shade(rgb, 0, H - 8, W, 8, .15f); static const uint8_t WHITE[3] = {255, 255, 255}; text(rgb, words_, x, H - 7, WHITE);
   }
-  uint8_t cover_[BYTES], image_[BYTES], shown_[BYTES], from_[BYTES]; char words_[160] = ""; uint32_t wordsAt_ = 0, fadeAt_ = 0; bool fading_ = false, started_ = false, over_ = false; Base base_ = Base::CLOCK;
+  FramePixels cover_{}, image_{}, shown_{}, from_{}; char words_[160] = ""; uint32_t wordsAt_ = 0, fadeAt_ = 0; bool fading_ = false, started_ = false, over_ = false; Base base_ = Base::CLOCK;
 };
 
 }  // namespace artpanel

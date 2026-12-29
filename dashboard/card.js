@@ -22,10 +22,11 @@ const names = {background:'clock_background_player',idle:'clock_face',cover:'clo
   paused:'when_paused',fit:'cover_fit',fade:'crossfade',saturation:'color_saturation',brightness:'panel',minimum:'least_brightness',night:'night_brightness'};
 const keys = Object.keys(names);
 const title = s => s[0].toUpperCase()+s.slice(1);
-const wasm = WebAssembly.instantiate(Uint8Array.from(atob('__WASM__'), c=>c.charCodeAt(0)),
+const instantiate = source => WebAssembly.instantiate(Uint8Array.from(atob(source), c=>c.charCodeAt(0)),
   {wasi_snapshot_preview1:{fd_close:()=>8,fd_seek:()=>8,fd_write:()=>8}}).then(({instance})=>{
   instance.exports._initialize(); return instance.exports;
 });
+const wasm = instantiate('__WASM__'), wasm64 = instantiate('__WASM64__');
 const phases = ['new_moon','waxing_crescent','first_quarter','waxing_gibbous','full_moon','waning_gibbous','last_quarter','waning_crescent'];
 function skyValues(h){
   const a=h.states['sun.sun']?.attributes || {};
@@ -132,6 +133,17 @@ footer{padding:13px 16px 10px}.apply{flex:1;min-height:42px}.apply:not(:disabled
 @container(max-width:340px){header{flex-wrap:wrap}}
 `;
 class PanelClock extends HTMLElement {
+  static panelCamera(hass,prefix){
+    const states=hass?.states||{}, entities=hass?.entities||{};
+    const device=entities['select.'+prefix+'_clock_face']?.device_id;
+    const expected='camera.'+prefix+'_panel';
+    if(states[expected]&&(!device||!entities[expected]?.device_id||entities[expected].device_id===device))return expected;
+    if(device){
+      const cameras=Object.keys(entities).filter(id=>id.startsWith('camera.')&&entities[id].device_id===device&&states[id]);
+      if(cameras.length===1)return cameras[0];
+    }
+    return null;
+  }
   static getStubConfig(hass){
     const states=hass?.states||{};
     const panels=Object.keys(states).filter(id=>/^select\.[a-z0-9_]+_clock_face$/.test(id)&&
@@ -139,7 +151,9 @@ class PanelClock extends HTMLElement {
     const config={type:'custom:now-playing-clock',grid_options:{columns:12,rows:'auto'}};
     if(panels.length===1){
       config.entity=panels[0];
-      if(states['camera.now_playing_panel'])config.camera='camera.now_playing_panel';
+      const camera=this.panelCamera(hass,panels[0].slice(7,-11));
+      if(camera)config.camera=camera;
+      else if(!hass.entities?.[panels[0]]?.device_id&&states['camera.now_playing_panel'])config.camera='camera.now_playing_panel';
     }
     return config;
   }
@@ -162,20 +176,27 @@ class PanelClock extends HTMLElement {
       const k=e.target.dataset.key;
       if(k) this.edit(k,e.target.type==='checkbox'?(e.target.checked?'on':'off'):e.target.value);
     });
-    wasm.then(w=>{this.w=w;this.draw()}).catch(()=>this.message('This browser could not load the clock renderer.'));
+    this.useRenderer(32);
+  }
+  useRenderer(side){
+    if(this.side===side)return;
+    this.side=side;
+    this.w=null;
+    (side===64?wasm64:wasm).then(w=>{if(this.side===side){this.w=w;this.draw()}}).catch(()=>this.message('This browser could not load the clock renderer.'));
   }
   setConfig(config){
     // Older manual cards use prefix. New cards get a native entity picker.
     const prefix=config.entity ? /^select\.([a-z0-9_]+)_clock_face$/.exec(config.entity)?.[1] : config.prefix;
-    const camera=config.camera??(config.prefix?'camera.now_playing_panel':null);
+    const camera=config.camera??null;
+    this.legacyCamera=config.prefix&&!config.entity?'camera.now_playing_panel':null;
     if(!prefix||!/^[a-z0-9_]+$/.test(prefix)){
       this.entityPrefix=null; this.signature=null; this.draft={};
       this.root.innerHTML='<ha-card style="padding:18px">Now Playing · Choose the panel’s Clock face entity in the card editor.</ha-card>';
       return;
     }
-    if(this.entityPrefix===prefix&&this.camera===camera)return;
+    if(this.entityPrefix===prefix&&this.configuredCamera===camera)return;
     this.refreshPlayers=null;
-    this.camera=camera; this.nextFrame=0;
+    this.configuredCamera=camera; this.camera=camera; this.nextFrame=0;
     this.entityPrefix=prefix; this.signature=null; this.draft={};
     this.root.replaceChildren();
     if(this.h) this.hass=this.h;
@@ -209,6 +230,11 @@ class PanelClock extends HTMLElement {
   set hass(h){
     this.h=h;
     if(!this.entityPrefix) return;
+    const camera=this.configuredCamera??PanelClock.panelCamera(h,this.entityPrefix)??this.legacyCamera;
+    if(camera!==this.camera){this.camera=camera;this.nextFrame=0;}
+    const device=h.entities?.[this.entityId('idle')]?.device_id;
+    const board=[h.states['sensor.'+this.entityPrefix+'_display_board']?.state,h.devices?.[device]?.model].join(' ');
+    this.useRenderer(/MatrixPortal|esp32[-_ ]?s3/i.test(board)?64:32);
     const sky=skyValues(h);
     if(String(sky)!==String(this.sky)){
       this.sky=sky;
@@ -221,7 +247,7 @@ class PanelClock extends HTMLElement {
     else if(light?.state==='off')state.brightness='0';
     this.refreshPlayers?.();
     this.media();
-    const sig=JSON.stringify(state);
+    const sig=JSON.stringify([state,this.side]);
     if(sig===this.signature){
       if(this.root.querySelector('.clock[open]'))this.backgroundOptions();
       return;
@@ -300,7 +326,7 @@ class PanelClock extends HTMLElement {
       'Shows this player’s artwork behind the idle clock.';
   }
   render(){
-    if(!this.root.querySelector('.strip'))this.mount();
+    if(!this.root.querySelector('.strip')||this.mountedSide!==this.side){this.mount();this.mountedSide=this.side;}
     const v=this.values, face=tileFor(v[this.tab]), cover=this.tab==='cover';
     const dirty=Object.keys(this.draft).length;
     const find=q=>this.root.querySelector(q);
@@ -331,7 +357,7 @@ class PanelClock extends HTMLElement {
     find('.backgroundHint').hidden=true;
     this.backgroundOptions();
     const summaries={
-      light:[v.auto==='on'?'Automatic':'',v.brightness==='0'?'Off':Number.isFinite(+v.brightness)&&v.brightness+'%'],
+      light:[this.side===32&&v.auto==='on'?'Automatic':'',v.brightness==='0'?'Off':Number.isFinite(+v.brightness)&&v.brightness+'%'],
       clock:[v.hours==='on'?'24-hour':'12-hour',v.always==='on'?'Shown during playback':''],
       playback:[v.progress==='on'?'Progress bar':'',v.words==='on'?'Title and artist':''],
       art:[['crop','fit','stretch'].includes(v.fit)&&title(v.fit),Number.isFinite(+v.saturation)&&v.saturation+'% saturation']
@@ -599,8 +625,7 @@ class PanelClock extends HTMLElement {
         <details name="display" class="group light">
           <summary class="setting"><ha-icon icon="mdi:brightness-6"></ha-icon><span>Brightness<small></small></span><ha-icon icon="mdi:chevron-right"></ha-icon></summary>
           ${range('brightness','Brightness',0,100,1)}
-          ${toggle('auto','Auto brightness')}
-          ${range('minimum','Minimum',1,100,1)}
+          ${this.side===32?toggle('auto','Auto brightness')+range('minimum','Minimum',1,100,1):''}
           ${range('night','At night',1,100,1)}
         </details>
         <details name="display" class="group clock">
@@ -673,7 +698,8 @@ class PanelClock extends HTMLElement {
   }
   loadBackground(v){
     const picture=v.idleMode==='clock'&&this.h.states[v.background]?.attributes?.entity_picture;
-    const key=picture?JSON.stringify([picture,v.fit]):'';
+    const side=this.side;
+    const key=picture?JSON.stringify([picture,v.fit,side]):'';
     if(this.pictureKey===key)return;
     this.pictureKey=key;
     this.picturePixels=null;
@@ -684,14 +710,14 @@ class PanelClock extends HTMLElement {
     img.onload=()=>{
       if(this.pictureKey!==key)return;
       const canvas=document.createElement('canvas');
-      canvas.width=canvas.height=32;
+      canvas.width=canvas.height=side;
       const ctx=canvas.getContext('2d');
-      const ratio=32/(v.fit==='fit'?Math.max(img.width,img.height):Math.min(img.width,img.height));
-      const w=v.fit==='stretch'?32:img.width*ratio,h=v.fit==='stretch'?32:img.height*ratio;
-      ctx.drawImage(img,(32-w)/2,(32-h)/2,w,h);
-      const rgba=ctx.getImageData(0,0,32,32).data;
-      this.picturePixels=new Uint8Array(3072);
-      for(let i=0;i<1024;i++)this.picturePixels.set(rgba.subarray(4*i,4*i+3),3*i);
+      const ratio=side/(v.fit==='fit'?Math.max(img.width,img.height):Math.min(img.width,img.height));
+      const w=v.fit==='stretch'?side:img.width*ratio,h=v.fit==='stretch'?side:img.height*ratio;
+      ctx.drawImage(img,(side-w)/2,(side-h)/2,w,h);
+      const rgba=ctx.getImageData(0,0,side,side).data;
+      this.picturePixels=new Uint8Array(side*side*3);
+      for(let i=0;i<side*side;i++)this.picturePixels.set(rgba.subarray(4*i,4*i+3),3*i);
       this.draw();
     };
     img.src=picture.startsWith('/')&&this.h.hassUrl?this.h.hassUrl(picture):picture;
@@ -706,16 +732,17 @@ class PanelClock extends HTMLElement {
     const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:this.h.config.time_zone,hourCycle:'h23',hour:'numeric',minute:'numeric',second:'numeric',weekday:'short',month:'numeric',day:'numeric'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
     const weekday=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(parts.weekday);
     const layout=cover?v.coverLayout:v.layout;
+    const side=this.side;
     const paint=(canvas,f,mode)=>{
-      if(art)new Uint8Array(this.w.memory.buffer,this.w.background(),3072).set(art);
+      if(art)new Uint8Array(this.w.memory.buffer,this.w.background(),side*side*3).set(art);
       const ptr=this.w.preview(faces.indexOf(f),layouts.indexOf(mode),backdrops.indexOf(v.backdrop),
         cover&&v.color==='from the cover'?0xffb660:colors[v.color],art?2:+cover,+(v.hours==='on'),parts.hour,parts.minute,parts.second,weekday,parts.day,parts.month,...this.sky,+(cover&&v.progress==='on'),Number(v.saturation)||120);
-      const pixels=new Uint8Array(this.w.memory.buffer,ptr,3072),ctx=canvas.getContext('2d'),step=canvas.width/32;
+      const pixels=new Uint8Array(this.w.memory.buffer,ptr,side*side*3),ctx=canvas.getContext('2d'),step=canvas.width/side;
       ctx.fillStyle='#0b0913';ctx.fillRect(0,0,canvas.width,canvas.height);
-      for(let i=0;i<1024;i++){
+      for(let i=0;i<side*side;i++){
         const [r,g,b]=pixels.subarray(i*3,i*3+3);
         ctx.fillStyle=r||g||b?'rgb('+r+','+g+','+b+')':'#1c1826';
-        ctx.beginPath();ctx.arc((i%32+.5)*step,((i>>5)+.5)*step,step*.436,0,Math.PI*2);ctx.fill();
+        ctx.beginPath();ctx.arc((i%side+.5)*step,(Math.floor(i/side)+.5)*step,step*.436,0,Math.PI*2);ctx.fill();
       }
     };
     const selected=v[this.tab];
@@ -723,7 +750,7 @@ class PanelClock extends HTMLElement {
     const phase=phases[this.sky[2]]?.replaceAll('_',' ');
     const info=selected==='lunar'?(phase?title(phase):'Moon unavailable'):
       selected==='daylight'?(Number.isFinite(this.sky[0])?(this.sky[0]<-3?'Night':'Sun '+Math.round(this.sky[0])+'°'):'Estimated sky'):'Live preview';
-    this.root.querySelector('.stage small').textContent=(cover?'Sample cover':art?'Player artwork':info)+' · '+title(displayedLayout(selected,layout));
+    this.root.querySelector('.stage small').textContent=(cover?'Sample cover':art?'Player artwork':info)+' · '+title(displayedLayout(selected,layout))+' · '+side+'×'+side;
     if(all)this.root.querySelectorAll('.tile').forEach(btn=>{
       const tile=btn.dataset.face;
       const args=tile===tileFor(selected)?[selected,layout]:target(tile,displayedLayout(selected,layout));
@@ -742,4 +769,4 @@ if(!customElements.get('now-playing-clock')){
 }
 
 // The public clock sampler uses the same renderer and ordering as the card.
-export { faces, layouts, wasm };
+export { faces, layouts, wasm, wasm64 };

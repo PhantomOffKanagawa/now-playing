@@ -12,9 +12,9 @@
 // picture fails with a reason instead.
 #include <cstdlib>
 #include <new>
-template <class T> static T *fresh() { void *m = malloc(sizeof(T)); return m ? new (m) T : nullptr; }
+template <class T> static T *fresh() { void *m = esphome::artpanel::pixelMemory(sizeof(T)); return m ? new (m) T : nullptr; }
 template <class T> static void gone(T *p) { if (p) { p->~T(); free(p); } }
-static uint8_t *bytes(size_t n) { return (uint8_t *) malloc(n); }
+static uint8_t *bytes(size_t n) { return (uint8_t *) esphome::artpanel::pixelMemory(n); }
 // The JPEG decoder is static (about 18 KB): a block of that size was often not to be had from the heap after a connection's 16 KB buffer
 // had come and gone, with small things settled around the hole it left. Everything else a decode takes comes in blocks of 12 KB or less.
 static JPEGDEC jpegDecoder;

@@ -22,7 +22,12 @@ h3,h4{font-weight:600}
 .guide .intro{color:var(--soft);margin:0 0 28px;max-width:38em}
 .warn{border:1px solid #e3b34155;background:#e3b3410d;border-radius:8px;padding:12px 16px;margin-bottom:24px;font-size:15px}
 .boards{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:48px}
-.board-card{display:grid;gap:2px;padding:12px 16px;border:1px solid var(--accent);background:#45b5c40f;border-radius:8px;min-width:240px}
+.board-card{flex:1 1 245px;display:grid;grid-template-columns:auto 1fr;align-content:start;align-items:center;gap:4px 10px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.board-card input{accent-color:var(--accent);margin:0}
+.board-card small{grid-column:2}
+.board-card:hover,.board-card:has(:checked){border-color:var(--accent);background:#45b5c40f}
+.board-card:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+.guide:not(:has(#matrix:checked)) .matrix-only,.guide:has(#matrix:checked) .pico-only{display:none}
 .board-card small{color:var(--soft);font-size:13px}
 
 .step{display:grid;grid-template-columns:48px 1fr;padding:28px 0;border-top:1px solid var(--line)}

@@ -57,17 +57,17 @@ Now Playing: the cover of what plays, on an LED panel
 ### welcome.description
 > Search results and link previews. Fits 160.
 
-ESPHome firmware for a Pimoroni Cosmic Unicorn: the cover of what plays in Home Assistant or on Spotify, shrunk on the panel, with a clock when nothing plays.
+Album art and clocks for Cosmic Unicorn and MatrixPortal S3. Follow Home Assistant or Spotify and choose the clock that appears when playback stops.
 
 ### hero.title
 > The large heading. Fits 50.
 
-The cover of what plays, on 32 × 32 LEDs.
+Album art in motion. A clock at rest.
 
 ### hero.lede
 > Under the heading. Fits 300.
 
-Now Playing is firmware for a Pimoroni Cosmic Unicorn. It follows any media player of Home Assistant, or Spotify directly, fetches the cover, shrinks it on the panel itself and fades it in. When nothing plays it shows a clock, a picture of your own, or nothing. One file to install, and it keeps itself up to date.
+Bring your music to a 32 × 32 Cosmic Unicorn or a 64 × 64 MatrixPortal S3 display. Follow Home Assistant or Spotify, fade between covers, and choose a clock or a favorite picture for quiet moments.
 
 ### hero.install
 > The main button, here and at the end of the page. Fits 20.
@@ -155,7 +155,7 @@ Covers decoded on the panel.
 
 ### what.covers.text
 
-JPEG, PNG and GIF, shrunk to 32 × 32 in linear light and tuned for LEDs, on a chip with 264 KB of memory. The LEDs keep moving while a cover loads.
+The panel decodes JPEG, PNG and GIF at its own resolution and tunes the colors for LEDs. The clock keeps moving as the next cover loads.
 
 ### what.idle.title
 > Fits 30.
@@ -169,11 +169,11 @@ Twenty-one clock faces, as the idle screen, when paused, or over the cover. Or a
 ### what.keys.title
 > Fits 20.
 
-Nine keys.
+Playback controls.
 
 ### what.keys.text
 
-Play, pause, skip and adjust volume on the player shown, even when you follow several. Other keys show the title or adjust brightness. Each key also sends a Home Assistant event.
+Play, pause, skip and adjust volume on the active player. Cosmic Unicorn has nine keys. MatrixPortal S3 uses taps and holds on two buttons.
 
 ### what.updates.title
 > Fits 20.
@@ -192,7 +192,7 @@ Try a clock face
 
 ### studio.preview
 
-A 32 × 32 preview of the selected clock
+Clock preview at the selected panel resolution
 
 ### studio.face
 
@@ -216,7 +216,7 @@ The preview runs the firmware’s drawing code using your local time. Daylight a
 
 ### studio.description
 
-**Now Playing Card** is an optional Home Assistant card. Choose separate faces and layouts for idle time and album covers. Preview changes before applying them, adjust brightness and saturation, and see the current track alongside a snapshot of the LEDs.
+The **Now Playing Card** works with both boards. Watch the ESPHome camera alongside the song, artist and album. Choose separate clock faces and layouts for idle time and covers, preview changes and tune brightness and saturation.
 
 ### studio.marketplace
 
@@ -239,11 +239,11 @@ What you need
 ### needs.unicorn.name
 > Fits 30.
 
-A Pimoroni Cosmic Unicorn
+Choose your display
 
 ### needs.unicorn.text
 
-32 × 32 RGB LEDs with a Raspberry Pi Pico W on the back, a light sensor and nine keys. Nothing is soldered.
+Use a Pimoroni Cosmic Unicorn (32 × 32) or an Adafruit MatrixPortal S3 with one 64 × 64 HUB75 RGB panel.
 
 ### needs.cable.name
 > Fits 30.
@@ -252,7 +252,7 @@ A USB cable
 
 ### needs.cable.text
 
-For the first install, and for power afterwards. A phone charger does.
+Use a USB data cable for setup. For the S3, connect the matrix power leads and use a supply rated for your panel.
 
 ### needs.follow.name
 > Fits 30.
@@ -271,11 +271,11 @@ How it goes
 
 ### how.download
 
-Download one file from the newest release.
+Select your board and download its firmware.
 
 ### how.copy
 
-Hold BOOTSEL on the back of the panel while you plug in the cable, and drag the file onto the drive that appears. The panel restarts with Now Playing.
+Copy the UF2 to the Cosmic Unicorn’s BOOTSEL drive, or flash the MatrixPortal S3 factory image with ESPHome Web.
 
 ### how.wifi
 
@@ -304,7 +304,7 @@ Now Playing: set up a panel
 ### install.description
 > Search results and link previews. Fits 160.
 
-Put Now Playing on a Cosmic Unicorn: download one file, hold BOOTSEL, drag it on, give it Wi-Fi, then Home Assistant or Spotify.
+Install Now Playing on a Cosmic Unicorn or MatrixPortal S3, connect Wi-Fi and choose Home Assistant, Music Assistant or Spotify.
 
 ### install.heading
 
@@ -312,7 +312,61 @@ Put it on a panel
 
 ### install.intro
 
-The cover of what plays, on 32 × 32 LEDs. Three steps put the firmware on the panel, then it needs Wi-Fi and something to follow: Home Assistant, Spotify, or both. No tools beyond a USB cable.
+Choose your display for the right download, installation steps and button controls. Once it starts, connect Wi-Fi and pick a music source.
+
+### studio.board
+
+Display
+
+### matrix.name
+
+Adafruit MatrixPortal S3
+
+### matrix.about
+
+64 × 64 HUB75 RGB panel with an ESP32-S3.
+
+### matrix.download
+
+Download the S3 factory image ({version})
+
+### matrix.warning
+
+Use the factory image for a first install. Back up existing firmware and settings before switching from another project. For updates, use the panel’s firmware update entity.
+
+### matrix.connect
+
+Connect the panel
+
+### matrix.hardware
+
+With the power disconnected, plug the MatrixPortal into the panel’s **IN** connector. Connect the power leads and check that the address E jumper matches your 64 × 64 panel. Connect the board to your computer with a USB data cable.
+
+### matrix.flash
+
+Flash the factory image
+
+### matrix.web
+
+Open ESPHome Web
+
+### matrix.instructions
+
+In Chrome or Edge, choose **Connect**, select the Espressif USB port, then choose **Install** and open the downloaded `.factory.bin`. If the port does not appear, hold **Boot**, tap **Reset**, then release **Boot** and try again.
+
+After installation, close the flasher and tap **Reset** before connecting below.
+
+### matrix.buttons
+
+**Tap Up** to play or pause. **Tap Down** to skip. Hold either button for about a second and release to adjust the volume. Use the card or USB settings for brightness. The S3 has no built-in light sensor.
+
+### matrix.hotspot
+
+When offline, hold **Up** for about a second and release to see the password. Hold **Down** and release for the QR code. Hold **both** for two seconds to turn off the hotspot. Hold either button again while offline to reopen it.
+
+### ha.camera
+
+Open the device in ESPHome and look for the **Panel** camera. In the Now Playing Card, choose the clock face entity for this device. The card can find its camera automatically. If needed, choose it in the card editor. Setup screens and passwords stay hidden.
 
 ### board.name
 
@@ -389,7 +443,7 @@ From this page, over the USB cable
 ### usb.note
 > Under the buttons of the USB card.
 
-Chrome or Edge on a computer, not a phone. Leave the panel plugged in after step 3, showing Now Playing and not the RPI-RP2 drive. Press the button and choose the panel in the list your browser shows: a Pico, often named "Board CDC" or "ttyACM". The page then shows what the panel says about itself and asks for your Wi-Fi. The settings in step 7 and the log use the same connection.
+Use Chrome or Edge on a computer. With Now Playing running, connect the USB cable and choose the Pico or Espressif serial port. You can use the same connection for Wi-Fi, settings and logs.
 
 ### usb.connect
 > A button. Fits 32.
@@ -554,7 +608,7 @@ Something went wrong on the panel. Its log says more.
 
 ### wifi.err.timeout
 
-No answer. Is the panel plugged in and showing Now Playing, not the RPI-RP2 drive?
+No answer. Check that Now Playing is running and close any other tab using the USB port.
 
 ### wifi.note
 
@@ -916,7 +970,7 @@ Save
 
 ### keys.title
 
-The keys, on the back of the panel along its edges (their names are printed on the front)
+Panel controls
 
 ### keys.a
 

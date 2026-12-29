@@ -1,7 +1,7 @@
 {
   "name": "now-playing",
-  "version": "0.4.8",
-  "description": "The cover of what plays, on a 32x32 LED panel: ESPHome firmware for the Pimoroni Cosmic Unicorn",
+  "version": "0.5.0",
+  "description": "Album art and clocks for Cosmic Unicorn and MatrixPortal S3 with Home Assistant and Spotify",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -13,6 +13,7 @@
     "preview": "node scripts/preview.mjs",
     "esphome": "node scripts/esphome.mjs",
     "release": "node scripts/release.mjs",
-    "site": "node site/build.mjs"
+    "site": "node site/build.mjs",
+    "matrix-s3": "node scripts/esphome.mjs --matrix-s3"
   }
 }

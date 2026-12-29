@@ -1,14 +1,20 @@
 // The steps of fetch.h on the chip, with the Arduino core's own network client: plain on the home's network, and encrypted (without
 // checking certificates, which this chip cannot do) for an address that begins with https://, when there is memory for it.
+#ifdef USE_ESP32
+#include "transport.h"
+#else
 #include <StackThunk.h>
 #include "tls_stack.h"
+#endif
 #include "fetch.h"
 #include "esphome/core/application.h"
 #include "esphome/core/log.h"
 #include "esphome/core/version.h"
+#ifndef USE_ESP32
 #include <Arduino.h>
 #include <WiFiClient.h>
 #include <WiFiClientSecure.h>
+#endif
 #include "roots.h"
 
 namespace esphome {
@@ -30,7 +36,10 @@ void Fetch::start(const std::string &address, ArtPanel::Target target, uint32_t 
 
 void Fetch::drop() {
   if (client_) { client_->stop(); delete client_; client_ = nullptr; }
+#ifndef USE_ESP32
   delete roots_; roots_ = nullptr;
+#endif
+
 }
 
 void Fetch::close() {
@@ -40,13 +49,13 @@ void Fetch::close() {
 
 void Fetch::fail(const char *why) {
   Decoded d; snprintf(d.why, sizeof d.why, "%s", why);
-  panel_->fetched(target_, d, address_.c_str(), bytes_, millis() - began_, before_, least_, rp2040.getFreeHeap());
+  panel_->fetched(target_, d, address_.c_str(), bytes_, millis() - began_, before_, least_, panel_->free_memory());
   close(); if (next_) { next_ = false; start(nextAddress_, nextTarget_, nextSeconds_); }
 }
 
 void Fetch::take(const uint8_t *file, int size, ArtPanel::Target target) {
-  const int before = rp2040.getFreeHeap(); const uint32_t began = millis(); Window w(file, size); least_ = before;
-  const Decoded d = panel_->take_picture(w, target, "the local API"); const int after = rp2040.getFreeHeap();
+  const int before = panel_->free_memory(); const uint32_t began = millis(); Window w(file, size); least_ = before;
+  const Decoded d = panel_->take_picture(w, target, "the local API"); const int after = panel_->free_memory();
   panel_->fetched(target, d, "the local API", size, millis() - began, before, d.ok ? before - (int) d.memory : after, after);
 }
 
@@ -55,7 +64,7 @@ bool Fetch::ended() const { return left_ == 0 || (head_.chunked && dechunk_.ende
 int Fetch::pull(uint8_t *to, int most) {
   if (!client_ || ended()) return 0;
   for (;;) {
-    const int heap = rp2040.getFreeHeap(); if (heap < least_) least_ = heap;
+    const int heap = panel_->free_memory(); if (heap < least_) least_ = heap;
     const int avail = client_->available();
     if (avail > 0) {
       int want = most < avail ? most : avail; if (!head_.chunked && left_ > 0 && want > left_) want = (int) left_;
@@ -79,13 +88,16 @@ void Fetch::step() {
       if (panel_->spotify_busy()) return;  // one encrypted connection at a time: the cover waits for Spotify's answer
       panel_->spotify_release();  // and the connection Spotify keeps open between polls goes, for its memory
       Url url; if (!url.parse(address_.c_str())) return fail("not an address that begins with http:// or https://");
-      began_ = millis(); bytes_ = 0; before_ = least_ = rp2040.getFreeHeap();
+      began_ = millis(); bytes_ = 0; before_ = least_ = panel_->free_memory();
       const std::string hostName = url.host; const auto ends = [&](const char *s) { const size_t n = strlen(s); return hostName.size() >= n && !hostName.compare(hostName.size() - n, n, s); };
       const bool spotify = ends(".scdn.co") || ends(".spotifycdn.com");
       secure_ = url.secure; const int needs = Fetch::WINDOW + MARGIN + DECODE_NEEDS + (!url.secure ? 0 : spotify ? SPOTIFY_TLS_NEEDS : TLS_NEEDS);
       if (before_ < needs) { char why[96]; snprintf(why, sizeof why, "only %d KB of memory free, and this needs %d KB", before_ / 1024, needs / 1024); return fail(why); }
       // The window first, before the connection takes the heap apart.
-      memory_ = (uint8_t *) malloc(WINDOW); if (!memory_) return fail("no memory for the window");
+      memory_ = (uint8_t *) esphome::artpanel::pixelMemory(WINDOW); if (!memory_) return fail("no memory for the window");
+#ifdef USE_ESP32
+      client_ = new Transport(url.secure);
+#else
       if (url.secure) {
         // Spotify's covers are checked against the roots in roots.h; any other address cannot be, and is fetched without a check.
         // Spotify's picture servers send records of 5 KB at most (seen with openssl s_client -msg), so 6 KB take them; others may send 16 KB.
@@ -97,8 +109,17 @@ void Fetch::step() {
         if (spotify && panel_->kept("check-certificates") > 0 && now > 1767225600) { roots_ = new BearSSL::X509List(SPOTIFY_ROOTS); tls->setTrustAnchors(roots_); tls->setX509Time(now); }
         else tls->setInsecure();
       } else client_ = new WiFiClient;
+#endif
       client_->setTimeout(4000);
-      if (!client_->connect(url.host, url.port)) { char why[140]; snprintf(why, sizeof why, "no connection to %s:%d", url.host, url.port); return fail(why); }
+      if (!client_->connect(url.host, url.port)) {
+        char why[180];
+#ifdef USE_ESP32
+        snprintf(why, sizeof why, "%s:%d: %s", url.host, url.port, client_->error().c_str());
+#else
+        snprintf(why, sizeof why, "no connection to %s:%d", url.host, url.port);
+#endif
+        return fail(why);
+      }
       char host[110]; if ((url.secure && url.port == 443) || (!url.secure && url.port == 80)) snprintf(host, sizeof host, "%s", url.host); else snprintf(host, sizeof host, "%s:%d", url.host, url.port);
       client_->printf("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: now-playing/" ESPHOME_PROJECT_VERSION "\r\nAccept: image/jpeg,image/png,image/gif;q=0.9,*/*;q=0.5\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n", url.path.c_str(), host);
       head_ = Head(); dechunk_ = Dechunk(); line_.clear(); left_ = -1; state_ = HEAD;
@@ -126,12 +147,14 @@ void Fetch::step() {
       // Whatever has arrived goes into the window, up to 8 KB a step; once the picture is all there or the window is full, it is decoded.
       for (int n = 0, got; n < 8192 && (got = window_->prefill(2048)) > 0;) n += got;
       if (!window_->ended() && !window_->full() && !ended() && client_->connected()) { if (millis() - began_ > 20000) return fail("the picture did not arrive in time"); return; }
+#ifndef USE_ESP32
       if (secure_ && client_) ESP_LOGD(TAG, "TLS stack used %u of %d bytes", (unsigned) stack_thunk_get_max_usage(), ARTPANEL_TLS_STACK);
+#endif
       if (window_->ended()) drop();  // all of it is in the window: the connection's memory goes to the decoder
       waiting_ = true; const uint32_t decodeAt = millis();
       const Decoded d = panel_->take_picture(*window_, target_, address_.c_str());
       if (d.ok) ESP_LOGD(TAG, "Decoded in %u ms, of which waiting for the network: the window took %ld more bytes", (unsigned) (millis() - decodeAt), window_->waited());
-      const int heap = rp2040.getFreeHeap(); if (before_ - (int) d.memory < least_) least_ = before_ - (int) d.memory;
+      const int heap = panel_->free_memory(); if (before_ - (int) d.memory < least_) least_ = before_ - (int) d.memory;
       panel_->fetched(target_, d, address_.c_str(), bytes_, millis() - began_, before_, least_, heap);
       close(); if (next_) { next_ = false; start(nextAddress_, nextTarget_, nextSeconds_); }
       return;

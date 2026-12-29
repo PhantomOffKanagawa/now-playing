@@ -107,3 +107,10 @@ it('releases come from the workflows alone, with the four files of the build: th
   for (const f of ['uf2', 'bin.gz', 'bin.gz.md5', 'json']) assert.ok(flow.includes(`now-playing-cosmic-unicorn.${f} `) || flow.includes(`now-playing-cosmic-unicorn.${f};`), f);
   assert.match(flow, /No secret UPDATE_KEY: this release is built unsigned/);
 });
+
+it('MatrixPortal S3 renders every face and layout over native 64×64 artwork and exports full-resolution snapshots', t => {
+  if (none) return t.skip(none);
+  const out = join(dir, 'matrix');
+  execFileSync('g++', ['-std=c++17', '-DARTPANEL_SIDE=64', '-I', part, join(root, 'test/matrix.cpp'), '-o', out]);
+  execFileSync(out);
+});

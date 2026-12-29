@@ -39,17 +39,15 @@ esphome:
           const int from = (int) p.kept("night-from"), to = (int) p.kept("night-to");
           id(night_from).make_call().set_time(from / 60, from % 60, 0).perform(); id(night_to).make_call().set_time(to / 60, to % 60, 0).perform();
           auto light = id(leds).make_call(); light.set_state(p.kept("lit") > 0); light.set_brightness(p.kept("brightness") / 100); light.set_transition_length(0); light.perform();
+          id(display_board).publish_state(artpanel::W == 64 ? "MatrixPortal S3" : "Cosmic Unicorn");
           id(version_now).publish_state(ESPHOME_PROJECT_VERSION);
-  platformio_options:
-    board_build.f_cpu: 200000000L
-    board_build.filesystem_size: ${update_room} # a new version waits here, compressed, beside the settings and the idle picture
-
-rp2:
-  board: rpipicow
+packages:
+  hardware: !include hardware.yaml
 external_components:
   - source: { type: local, path: components }
 artpanel: # the password goes to the Wi-Fi from here (artpanel.cpp), not from wifi: below
   id: np
+  camera: { id: panel_camera, name: Panel }
   title: ${friendly_name}
   hotspot: ${hotspot}
   hotspot_password: "${hotspot_password}"
@@ -73,7 +71,6 @@ ota: # a version has to be signed when this one holds a key (verify.cpp); only a
   - { platform: esphome, on_begin: { lambda: 'id(np).updating(true);' }, on_state_change: { lambda: 'artpanel::update_is_local(state == ota::OTA_STARTED || state == ota::OTA_IN_PROGRESS);' }, on_error: { lambda: 'id(np).updating(false); artpanel::update_failed();' } }
   - { platform: http_request, id: fetcher, on_begin: { lambda: 'id(np).updating(true);' }, on_error: { lambda: 'id(np).updating(false); artpanel::update_failed();' } }
 http_request: # ESPHome cannot check certificates on this chip: what protects an update is its signature (verify.cpp)
-  verify_ssl: false
   timeout: 15s
   follow_redirects: true
   redirect_limit: 5
@@ -198,6 +195,7 @@ text_sensor:
   - { platform: template, name: Now playing, icon: mdi:music, update_interval: 2s, lambda: 'return id(np).now_playing();', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
   - { platform: template, name: Spotify, icon: mdi:spotify, entity_category: diagnostic, update_interval: 5s, lambda: 'return id(np).spotify_status();', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] } # never the token
   - { platform: template, name: Last picture, icon: mdi:image-check, entity_category: diagnostic, update_interval: 2s, lambda: 'return id(np).last_picture();', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
+  - { platform: template, id: display_board, name: Display board, icon: mdi:led-strip, entity_category: diagnostic, update_interval: never }
   - { platform: template, id: version_now, name: Firmware version, icon: mdi:tag-outline, entity_category: diagnostic }
   - { platform: template, name: Updates are, icon: mdi:shield-key-outline, entity_category: diagnostic, update_interval: 10s, lambda: 'return std::string(artpanel::update_guard());', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
   - { platform: template, name: Hotspot, icon: mdi:access-point, entity_category: diagnostic, update_interval: 10s, lambda: 'return std::string(id(np).hotspot_now());', filters: [{ lambda: 'static std::string was; if (x == was) return {}; was = x; return x;' }] }
