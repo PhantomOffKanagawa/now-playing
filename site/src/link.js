@@ -1,6 +1,4 @@
-// One connection to the panel over USB (Web Serial), shared by the log, the settings and the Wi-Fi setup: it hands every line of text to
-// whoever listens, and every byte as it came to Improv (improv.js), whose packets are binary. Adapted from the sister project Tidepool.
-
+// The log, status and settings share a single reader. Improv needs exclusive access.
 const ESC = /\x1b\[[0-9;]*m/g;
 /** Errors after which Web Serial hands out a new reader on the same open port. */
 const RECOVERABLE = new Set(['BufferOverrunError', 'BreakError', 'FramingError', 'ParityError']);
@@ -9,13 +7,24 @@ export class Link {
   /** serial: navigator.serial, or a stand-in in the tests. */
   constructor(serial = globalThis.navigator?.serial) {
     this.serial = serial; this.port = null; this.open = false; this.reader = null; this.done = null;
-    this.lines = new Set(); this.bytes = new Set(); this.states = new Set(); this.rest = '';
+    this.lines = new Set(); this.borrowed = false; this.states = new Set(); this.rest = '';
   }
   get supported() { return !!this.serial; }
   /** fn(line) for every line the panel writes; returns a function that stops it. */
   onLine(fn) { this.lines.add(fn); return () => this.lines.delete(fn); }
-  /** fn(Uint8Array) for everything the panel writes, as it came. */
-  onBytes(fn) { this.bytes.add(fn); return () => this.bytes.delete(fn); }
+  async withPort(use) {
+    if (!this.open || this.borrowed) throw new Error('USB port unavailable');
+    this.borrowed = true;
+    try {
+      await this.reader?.cancel();
+      await this.done;
+      return await use(this.port);
+    } finally {
+      this.borrowed = false;
+      this.rest = '';
+      if (this.open) this.done = this.read();
+    }
+  }
   /** fn(state) when the link opens or closes: 'open', 'closed', or 'lost' (the cable went). */
   onState(fn) { this.states.add(fn); return () => this.states.delete(fn); }
   tell(s) { for (const f of this.states) f(s); }
@@ -33,7 +42,7 @@ export class Link {
     try {
       while (this.port?.readable) {
         this.reader = this.port.readable.getReader();
-        try { for (;;) { const { value, done } = await this.reader.read(); if (done) return; for (const f of this.bytes) f(value); this.take(dec.decode(value, { stream: true })); } }
+        try { for (;;) { const { value, done } = await this.reader.read(); if (done) return; this.take(dec.decode(value, { stream: true })); } }
         catch (e) {
           // A break, a framing or parity error, or bytes the browser had no room for end only this reader: the port gives a new one and goes on.
           // Only a NetworkError (the cable went) or anything unknown ends the link.
@@ -58,7 +67,7 @@ export class Link {
     }
   }
   async writeBytes(data) {
-    if (!this.open) throw new Error('not connected');
+    if (!this.open || this.borrowed) throw new Error('USB port unavailable');
     const w = this.port.writable.getWriter(); try { await w.write(data); } finally { w.releaseLock(); }
   }
   /** Writes a line to the panel. */

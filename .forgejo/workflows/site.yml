@@ -17,6 +17,7 @@ jobs:
       - uses: https://code.forgejo.org/actions/checkout@v4
       - name: Build
         run: |
+          npm ci
           node site/build.mjs --address https://phantomoffkanagawa.pages.spooo.ky/now-playing/
           node --test test/site.test.mjs
       - uses: https://codeberg.org/git-pages/action@v2
