@@ -41,7 +41,13 @@ class SpotifyLink {
   bool start(Job job);
   void head(); void body(); void finish(bool complete); void close();
   void said(const std::string &text, bool warn = false);
-  ArtPanel *panel_; BearSSL::WiFiClientSecure *client_ = nullptr; BearSSL::X509List *roots_ = nullptr; BearSSL::Session *apiSession_ = nullptr, *accountSession_ = nullptr; bool keptApi_ = false, reused_ = false;
+  ArtPanel *panel_;
+#ifdef USE_ESP32
+  class Transport *client_ = nullptr;
+#else
+  BearSSL::WiFiClientSecure *client_ = nullptr; BearSSL::X509List *roots_ = nullptr; BearSSL::Session *apiSession_ = nullptr, *accountSession_ = nullptr;
+#endif
+  bool keptApi_ = false, reused_ = false;
   Phase phase_ = IDLE; Job job_ = NO_JOB; uint8_t commands_ = 0, sent_ = 0; Head head_; Dechunk dechunk_; std::string line_;
   Playback *playback_ = nullptr; TokenAnswer *token_ = nullptr; long left_ = -1;
   uint32_t began_ = 0, nextPoll_ = 0, nextTry_ = 0, accessUntil_ = 0, nothingSince_ = 0; int before_ = 0, least_ = 0;

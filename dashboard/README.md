@@ -6,7 +6,7 @@ The Home Assistant card previews the 32×32 panel with the same C++ renderer as 
 
 ## Install through Home Assistant Marketplace
 
-Start with Now Playing firmware 0.4.0 or later and add the panel via ESPHome.
+Add the panel via ESPHome. Version 0.5.0 supports Cosmic Unicorn (32 × 32) and MatrixPortal S3 (64 × 64). The card reads the display board, renders previews at its resolution and hides light sensor controls on the S3. Older Cosmic Unicorn firmware works from 0.4.0.
 
 1. [Add Now Playing Card to Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=PhantomOffKanagawa&repository=now-playing&category=plugin) and confirm the custom repository. You can also add `https://github.com/PhantomOffKanagawa/now-playing` under **Custom repositories** with the **Dashboard** category.
 2. Download **Now Playing Card**. If switching from a manual installation, remove only the old `/local/now-playing-clock.js` resource (including any version query) from **Settings → Dashboards → Resources**. Keep the Marketplace resource and your existing dashboard card.
@@ -33,7 +33,9 @@ The card expects the default ESPHome entity names, including Clock layout over t
 
 ## Panel snapshot and playback
 
-Add the Generic Camera integration with `http://<panel-address>/api/frame.png` as the still image URL. Keep Local API enabled on the panel and set `camera` to the new entity ID. The card loads the snapshot through Home Assistant approximately every four seconds while visible. Tap the image to open the camera. The firmware sends a black frame for setup screens and when the LEDs are off. The snapshot represents pixel colors before global LED brightness is applied.
+Firmware 0.5.0 provides a **Panel** camera through ESPHome. The card looks for a camera on the selected panel. You can also choose the entity manually in the card editor. The native camera works with Local API disabled.
+
+For older firmware, add the Generic Camera integration with `http://<panel-address>/api/frame.png` as the still image URL. Keep Local API enabled on the panel and set `camera` to the new entity ID. The card loads the snapshot through Home Assistant approximately every four seconds while visible. Tap the image to open the camera. The firmware sends a black frame for setup screens and when the LEDs are off. The snapshot represents pixel colors before global LED brightness is applied.
 
 Track title, artist, album, playback state, duration and progress come from the panel's ESPHome sensors. The sample cover below the snapshot previews unsaved changes. Brightness zero turns the panel off. Color saturation changes the cover preview and the cover fetched by the panel after Apply.
 

@@ -17,8 +17,12 @@
 #ifdef USE_UPDATE
 #include "esphome/components/http_request/update/http_request_update.h"
 #endif
+#ifdef USE_ESP32
+#include <esp_system.h>
+#else
 #include <Arduino.h>
 #include <WiFi.h>
+#endif
 
 namespace esphome {
 namespace artpanel {
@@ -39,7 +43,13 @@ void ArtPanel::allow_hotspot(bool on) { wifi::global_wifi_component->*reach(HasA
 void ArtPanel::open_hotspot() { auto *w = wifi::global_wifi_component; (w->*reach(SetUpAp()))(); if (!w->has_sta()) (w->*reach(ListNetworks()))(); (w->*reach(ServePage()))(); }
 void ArtPanel::close_hotspot() { auto *w = wifi::global_wifi_component; if (w->is_ap_active()) (w->*reach(ShutAp()))(); }
 
-int ArtPanel::free_memory() const { return rp2040.getFreeHeap(); }
+int ArtPanel::free_memory() const {
+#ifdef USE_ESP32
+  return esp_get_free_heap_size();
+#else
+  return rp2040.getFreeHeap();
+#endif
+}
 
 /** Before ESPHome's Wi-Fi starts: its own network gets the password of this panel, and none at all when the volume keys turned it off. */
 void ArtPanel::setup() {
@@ -63,7 +73,9 @@ void ArtPanel::loop() {
     default: break;
   }
   // With only its own network on, the Arduino core takes "join this network" for "open a network with that name" (WiFiClass::_beginInternal).
+#ifndef USE_ESP32
   if (WiFi.getMode() == WIFI_AP) { WiFi.mode(WIFI_AP_STA); hotspot_ = true; }
+#endif
   answer_cable(); answer_names(); watch_join(); answer_api();
   if (hotspot_ && joined) {  // once it has gone from its own network to the home's, it starts again (see Tidepool's notes on this)
     hotspot_ = false;
@@ -89,7 +101,7 @@ void ArtPanel::loop() {
   // For whoever reads the log over the cable: one line a minute about how the panel is doing. It names no network and no password.
   static uint32_t toldAt = 0;
   if (millis() > 5000 && (!toldAt || millis() - toldAt > 60000)) {
-    toldAt = millis() | 1; char wifi[40] = "no Wi-Fi"; if (joined) snprintf(wifi, sizeof wifi, "on Wi-Fi at %s", WiFi.localIP().toString().c_str());
+    toldAt = millis() | 1; char ip[network::IP_ADDRESS_BUFFER_SIZE], wifi[80] = "no Wi-Fi"; if (joined) snprintf(wifi, sizeof wifi, "on Wi-Fi at %s", network::get_ip_addresses()[0].str_to(ip));
     ESP_LOGI(TAG, PROJECT_TITLE " " ESPHOME_PROJECT_VERSION ": %s; own network: %s; player %s is %s; %.0f pictures a second; %d KB free, least %d KB; last picture: %s",
              wifi, hotspot_now(), kept_text("player").empty() ? "(none)" : kept_text("player").c_str(), player_state(), (double) fps(), heap / 1024, least_ / 1024, lastPicture_.c_str());
   }
@@ -155,7 +167,7 @@ void ArtPanel::follow_cover() {
 }
 
 /** The idle picture, frame by frame from its file, while it is what the LEDs show. */
-static uint8_t idleFrame[IDLE_FRAME];  // Both idle modes share this buffer. Player artwork stays in RAM.
+static Pixels<IDLE_FRAME> idleFrame;  // Both idle modes share this buffer. Player artwork stays in RAM.
 void ArtPanel::play_idle() {
   if (fetch_ && !clockPicture_.empty() && !pushed_ && !now().active() && kept_text("idle") == "clock") {
     idleShown_ = false;
@@ -351,7 +363,7 @@ void ArtPanel::look_for_newer() {
 }
 
 void ArtPanel::on_shutdown() { stop(); }
-void ArtPanel::dump_config() { ESP_LOGCONFIG(TAG, PROJECT_TITLE " on a Cosmic Unicorn: %dx%d LEDs; its own network: %s; updates: %s", W, H, hotspot_now(), update_guard()); }
+void ArtPanel::dump_config() { ESP_LOGCONFIG(TAG, PROJECT_TITLE " on " ARTPANEL_BOARD ": %dx%d LEDs; its own network: %s; updates: %s", W, H, hotspot_now(), update_guard()); }
 void ArtPanel::restart() { App.safe_reboot(); }
 void ArtPanel::forget() { global_preferences->reset(); }
 void ArtPanel::said(char level, const char *text) {

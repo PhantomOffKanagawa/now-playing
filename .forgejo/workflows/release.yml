@@ -85,7 +85,7 @@ jobs:
           body=$(node -e 'const fs = require("fs"), v = process.env.VERSION; process.stdout.write(JSON.stringify({ tag_name: "v" + v, target_commitish: process.env.GITHUB_SHA, name: "Now Playing " + v, body: fs.readFileSync(process.argv[1], "utf8"), draft: false, prerelease: false }))' "$dir/notes.md")
           answer=$(curl -sS -f -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" -d "$body" "$API/releases")
           id=$(printf '%s' "$answer" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => process.stdout.write(String(JSON.parse(s).id)))')
-          for f in now-playing-cosmic-unicorn.uf2 now-playing-cosmic-unicorn.bin.gz now-playing-cosmic-unicorn.bin.gz.md5 now-playing-cosmic-unicorn.json; do
+          for f in now-playing-cosmic-unicorn.uf2 now-playing-cosmic-unicorn.bin.gz now-playing-cosmic-unicorn.bin.gz.md5 now-playing-cosmic-unicorn.json now-playing-matrix-portal-s3.factory.bin now-playing-matrix-portal-s3.ota.bin now-playing-matrix-portal-s3.json now-playing-clock.js; do
             curl -sS -f -X POST -H "Authorization: token $TOKEN" -F "attachment=@$dir/$f" "$API/releases/$id/assets?name=$f" > /dev/null
             echo "Uploaded $f"
           done

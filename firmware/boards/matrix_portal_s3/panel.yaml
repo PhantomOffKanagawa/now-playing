@@ -1,0 +1,41 @@
+interval:
+  - interval: 10ms
+    then:
+      - lambda: |-
+          board::present([](const uint8_t *rgb, uint8_t level) {
+            board::paint<Color>(*id(matrix), rgb, level);
+          });
+http_request:
+  verify_ssl: true
+esp32:
+  variant: esp32s3
+  partitions: matrix.csv
+  flash_size: 8MB
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      # Leave internal DMA memory for HUB75 and Wi-Fi during TLS handshakes.
+      CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC: y
+    advanced:
+      loop_task_stack_size: 32768
+psram:
+  mode: quad
+  speed: 80MHz
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+  level: INFO
+display:
+  - platform: hub75
+    id: matrix
+    board: adafruit-matrix-portal-s3
+    panel_width: 64
+    panel_height: 64
+    bit_depth: 7
+    double_buffer: true
+    brightness: 12
+    gamma_correct: LINEAR
+    update_interval: never
+    auto_clear_enabled: false
+wifi:
+  ap:
+    manual_ip: { static_ip: 4.3.2.1, gateway: 4.3.2.1, subnet: 255.255.255.0 }

@@ -3,11 +3,16 @@ import json
 from pathlib import Path
 
 import esphome.codegen as cg
+from esphome.core import CORE
 import esphome.config_validation as cv
 from esphome.const import CONF_ID
 
+from esphome.core.entity_helpers import setup_entity
+
+AUTO_LOAD = ["camera"]
 DEPENDENCIES = ["wifi", "api", "logger", "captive_portal", "web_server_base"]
 ns = cg.esphome_ns.namespace("artpanel")
+PanelCamera = ns.class_("PanelCamera", cg.Component, cg.EntityBase)
 ArtPanel = ns.class_("ArtPanel", cg.Component)
 CONF_TITLE = "title"
 CONF_HOTSPOT = "hotspot"
@@ -28,6 +33,9 @@ def hotspot_password(value):
 CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(ArtPanel),
+        cv.Required("camera"): cv.ENTITY_BASE_SCHEMA.extend({
+            cv.GenerateID(): cv.declare_id(PanelCamera)
+        }),
         cv.Optional(CONF_TITLE, default="Now Playing"): cv.string_strict,
         cv.Optional(CONF_HOTSPOT, default="Now Playing"): cv.ssid,
         cv.Optional(CONF_HOTSPOT_PASSWORD, default=""): hotspot_password,
@@ -41,7 +49,14 @@ CONFIG_SCHEMA = cv.Schema(
 async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
+    cg.add_define("USE_CAMERA")
+    camera = config["camera"]
+    preview = cg.new_Pvariable(camera[CONF_ID])
+    await setup_entity(preview, camera, "camera")
+    await cg.register_component(preview, camera)
+    cg.add(preview.set_panel(var))
     cg.add(var.hotspot(config[CONF_HOTSPOT], config[CONF_HOTSPOT_PASSWORD]))
+    cg.add_define("ARTPANEL_BOARD", "matrix_portal_s3" if CORE.is_esp32 else "cosmic_unicorn")
     cg.add_define("PROJECT_TITLE", config[CONF_TITLE])
     cg.add_define("PROJECT_HOTSPOT", config[CONF_HOTSPOT])
     if CONF_SETTINGS_PAGE in config:
@@ -57,5 +72,8 @@ async def to_code(config):
         cg.add_build_flag(f"-ffile-prefix-map={folder}=.")
     cg.add_build_flag("-DZ_PREFIX")  # PNGdec's zlib under names of its own, beside any other zlib
     cg.add_build_flag("-Wno-misleading-indentation")
+    if CORE.is_esp32:
+        cg.add_build_flag("-DARTPANEL_SIDE=64")
+        return
     cg.add_build_flag("-Wl,-Map=firmware.map")
     cg.add(cg.RawExpression("artpanel::guard_updates()"))  # verify.cpp: from here on a new program has to be signed, when this one holds a key

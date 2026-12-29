@@ -20,7 +20,8 @@ export function statusRows(hello, things = {}, site = '') {
   const version = { key: 'status.version', value: text(hello.version) };
   if (newer(site, hello.version)) version.note = { key: 'status.newer', vars: { site, panel: hello.version } }; else if (site && site === hello.version) version.tag = { key: 'status.current' };
   rows.push(version);
-  if (hello.board) rows.push({ key: 'status.board', value: { text: String(hello.board) } });
+  const boards = {cosmic_unicorn:'Cosmic Unicorn · 32×32',matrix_portal_s3:'MatrixPortal S3 · 64×64'};
+  if (hello.board) rows.push({ key: 'status.board', value: { text: Object.hasOwn(boards,hello.board) ? boards[hello.board] : String(hello.board) } });
   const onWifi = typeof hello.wifi === 'boolean' ? hello.wifi : !!hello.address;
   rows.push({ key: 'status.wifi', value: onWifi && hello.address ? { key: 'status.on', vars: { address: hello.address } } : onWifi ? { text: '✓' } : { key: 'status.off' } });
   if (hello.address) rows.push({ key: 'status.address', value: { text: hello.address }, link: `http://${hello.address}/` });

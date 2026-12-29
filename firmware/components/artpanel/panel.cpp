@@ -107,7 +107,7 @@ void Panel::turn() {
   Scene scene; for (int tries = 0; tries < 8; tries++) { const uint32_t a = seq_; fence(); scene = scene_; fence(); if (!(a & 1) && a == seq_) break; }
   // The picture: a screen about the panel's own network, or what the first core wants, with what passes over it.
   scene.noWifi = net == OPEN_NEW || net == OPEN_LOST;
-  static uint8_t out[BYTES]; const bool screen = show_.screen != HotspotShow::PICTURE; const bool drawn = screen && notify(out);
+  static FramePixels out; const bool screen = show_.screen != HotspotShow::PICTURE; const bool drawn = screen && notify(out);
   if (!drawn) screen_.render(scene, began, out);
   if (drawn && show_.words()) keyHint(out, W, H, board::beside(KEY_BRIGHTER), board::beside(KEY_DARKER), began);
   static uint32_t opened = 0;
@@ -115,9 +115,9 @@ void Panel::turn() {
   else {
     if (!opened) opened = began | 1;
     openSign(out, W, H);
-    if (const int shift = hintShift(began - opened); shift >= 0 && hint_[0]) { const char *words = net == OPEN_LOST ? lost_ : hint_; const int x = W - shift; if (x + Font::get().width(words) >= 0) { Screen::shade(out, 0, H - 7, W, 7, .28f); static const uint8_t WHITE[3] = {255, 255, 255}; Screen::text(out, words, x, H - 6, WHITE); } }
+    if (const int shift = hintShift(began - opened); shift >= 0 && hint_[0]) { const char *words = net == OPEN_LOST ? lost_ : hint_; const int x = DESIGN - shift; if (x + Font::get().width(words) >= 0) { Screen::shade(out, 0, DESIGN - 7, DESIGN, 7, .28f); static const uint8_t WHITE[3] = {255, 255, 255}; Screen::text(out, words, x, DESIGN - 6, WHITE); } }
   }
-  if (noteUntil_ && (int32_t) (noteUntil_ - began) > 0) { Screen::shade(out, 0, 9, W, 14, .15f); static const uint8_t WHITE[3] = {255, 255, 255}; Screen::centered(out, note_[0], note_[1][0] ? 10 : 13, WHITE); if (note_[1][0]) Screen::centered(out, note_[1], 17, WHITE); }
+  if (noteUntil_ && (int32_t) (noteUntil_ - began) > 0) { Screen::shade(out, 0, 9, DESIGN, 14, .15f); static const uint8_t WHITE[3] = {255, 255, 255}; Screen::centered(out, note_[0], note_[1][0] ? 10 : 13, WHITE); if (note_[1][0]) Screen::centered(out, note_[1], 17, WHITE); }
   if (left > 0) { Screen::dim(out, .15f); for (int i = 0; i < W * H; i++) out[i * 3] = (uint8_t) (out[i * 3] / 2 + 60); static const uint8_t WHITE[3] = {255, 255, 255}; char s[12]; snprintf(s, sizeof s, "%d", left); Screen::centered(out, "ERASE", 4, WHITE); Screen::centered(out, s, 16, WHITE); }
   // How bright: as set, except for a screen a key asked for, which shows on a dark panel too.
   const float set = level_; float light = set;

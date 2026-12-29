@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { clockCard } from '../dashboard/bundle.mjs';
 import { build, values } from '../site/build.mjs';
 import { KEYS, SCOPE, authorizeUrl, challenge, exchange, isClient, outcome, signInText, tokenBody, verifier } from '../site/src/spotify.js';
 import { packet, rpc, Reader, texts, TYPE, COMMAND, joinWifi } from '../site/src/improv.js';
@@ -25,12 +26,25 @@ it('the site builds for its address: a welcome page, the install page, the callb
     assert.ok(home.includes('download="now-playing-clock.js"') && home.includes('id="clock-demo"'));
     const card = readFileSync(join(dir, 'now-playing-clock.js'), 'utf8');
     assert.ok(card.includes("customElements.define('now-playing-clock'") && !card.includes('__WASM__'));
-    assert.ok(WebAssembly.validate(Buffer.from(/atob\('([^']+)'\)/.exec(card)[1], 'base64')));
+    assert.equal(card, clockCard(), 'the preview and card download must match the dashboard bundle');
+    const modules = [...card.matchAll(/instantiate\('([^']+)'\)/g)];
+    assert.equal(modules.length, 2);
+    for (const [, encoded] of modules) assert.ok(WebAssembly.validate(Buffer.from(encoded,'base64')));
+    assert.ok(home.includes('id="preview-board"') && home.includes('MatrixPortal S3'));
+    assert.ok(index.includes('href="'+LATEST+'now-playing-matrix-portal-s3.factory.bin"') && index.includes('https://web.esphome.io/'));
     assert.ok(!/\{(version|file|releases|repository|callback|page)\}/.test(index.replace(/<script>globalThis\.NP_TEXT=.*?<\/script>/s, '')), 'a text placeholder was left');
     assert.ok(index.includes('<code id="redirect">https://example.com/np/callback/</code>'), 'the redirect URI to register');
     assert.ok(index.includes(`href="${LATEST}${FILE}.uf2"`) && index.includes(`${FILE}.uf2 (`), 'the download of the newest release, with its name and version');
     assert.ok(index.includes('href="https://developer.spotify.com/dashboard"') && index.includes('BOOTSEL') && index.includes('RPI-RP2') && index.includes('User Management') && index.includes('4.3.2.1') && index.includes('Music Assistant'));
-    assert.deepEqual(index.match(/class="step" data-n="0\d"/g).map(m => m.slice(-3, -1)), ['01', '02', '03', '04', '05', '06', '07'], 'seven numbered steps, as Tidepool');
+    for (const branch of ['matrix-only','pico-only']) {
+      const start = index.indexOf('class="'+branch+'"');
+      const end = index.indexOf(branch==='matrix-only'?'class="pico-only"':'data-n="04"', start);
+      const first = index.slice(start,end);
+      assert.deepEqual([...first.matchAll(/data-n="(0\d)"/g)].map(m=>m[1]), ['01','02','03']);
+      assert.equal(first.includes('BOOTSEL'), branch==='pico-only');
+      assert.equal(first.includes('.factory.bin'), branch==='matrix-only');
+    }
+    assert.deepEqual([...index.matchAll(/data-n="(0[4-7])"/g)].map(m=>m[1]),['04','05','06','07']);
     assert.equal(index.match(/<svg class="fig"/g).length, 4, 'four drawings');
     for (const id of ['connect-step', 'spotify']) assert.ok(index.includes(`id="${id}"`) && index.includes(`href="#${id}"`), id);
     for (const id of ['ha', 'settings-step', 'signin', 'client', 'hand', 'paste', 'signintext', 'forget', 'wifi', 'status']) assert.ok(index.includes(`id="${id}"`), id);
@@ -139,6 +153,7 @@ it("the panel's status: its Wi-Fi, its own network, Spotify, and a newer version
   assert.deepEqual(by('status.wifi').value, { key: 'status.on', vars: { address: '192.168.1.50' } }); assert.equal(by('status.address').link, 'http://192.168.1.50/');
   assert.equal(by('status.own').value.text, 'opens when Wi-Fi is lost'); assert.deepEqual(by('status.spotify').value, { key: 'status.signedin' }); assert.equal(by('status.memory').value.text, '40 KB');
   assert.equal(by('status.board').value.text, 'cosmic-unicorn'); assert.equal(by('status.player').value.text, 'media_player.living_room, media_player.kitchen', 'several players, as the panel keeps them');
+  assert.equal(statusRows({ board:'matrix_portal_s3' }).find(row=>row.key==='status.board').value.text, 'MatrixPortal S3 · 64×64');
   const old = statusRows({ name: 'Now Playing', version: '0.2.3', address: '' }, {}, '0.2.3');
   assert.deepEqual(old.find(r => r.key === 'status.wifi').value, { key: 'status.off' }, 'an older panel without `wifi`: no address, no Wi-Fi');
   assert.ok(!old.some(r => r.key === 'status.address' || r.key === 'status.own' || r.key === 'status.spotify' || r.key === 'status.board')); assert.deepEqual(old[1].tag, { key: 'status.current' });

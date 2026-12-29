@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  The cover of what plays, on a 32 × 32 LED panel. Firmware for the Pimoroni Cosmic Unicorn, for Home Assistant or Spotify.
+  Album art and clocks for Cosmic Unicorn (32 × 32) and MatrixPortal S3 (64 × 64), with Home Assistant or Spotify.
 </p>
 
 <p align="center">
@@ -21,13 +21,19 @@
 
 <p align="center"><a href="https://github.com/PhantomOffKanagawa/now-playing/releases/latest"><img src="https://img.shields.io/github/v/release/PhantomOffKanagawa/now-playing?label=release&style=flat-square&labelColor=0d343a&color=45b5c4" alt="Latest release"></a> <a href="https://github.com/PhantomOffKanagawa/now-playing/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/PhantomOffKanagawa/now-playing/test.yml?branch=main&label=tests&style=flat-square&labelColor=0d343a" alt="Tests"></a> <a href="https://esphome.io/"><img src="https://img.shields.io/badge/ESPHome-2026.12-0d343a?style=flat-square" alt="ESPHome 2026.12"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0d343a?style=flat-square" alt="MIT license"></a></p>
 
-Now Playing follows any media player of Home Assistant, or Spotify directly, fetches the cover, shrinks it to 32 × 32 on the panel itself
+Now Playing follows any media player of Home Assistant, or Spotify directly, fetches the cover, resizes it to the LED grid on the panel itself
 and fades it in. When nothing plays it shows a clock, a picture or an animation of your own, or nothing. One file to install, no app, and
 the panel keeps itself up to date.
 
 Not made by or affiliated with Spotify or Pimoroni.
 
 ## Install
+
+Choose your board on the [install page](https://nowplaying.spooo.ky/install/). Version 0.5.0 adds the native ESPHome **Panel** camera and matching clock previews for both displays.
+
+**MatrixPortal S3** · [Open the 64 × 64 guide](https://nowplaying.spooo.ky/install/?board=matrix_portal_s3). Use `now-playing-matrix-portal-s3.factory.bin` with ESPHome Web for the first installation. See [wiring and controls](docs/MATRIX-S3.md), then follow steps 3 and 4 below.
+
+**Cosmic Unicorn**
 
 1. **Download** `now-playing-cosmic-unicorn.uf2` from the [latest release](https://github.com/PhantomOffKanagawa/now-playing/releases/latest).
 2. **Hold BOOTSEL** on the back of the panel's Pico W while you plug in the USB cable. A drive called `RPI-RP2` appears; **drag the file onto it.**
@@ -42,7 +48,7 @@ From then on the panel looks at the newest release every six hours and offers it
 Install button. Updates are signed; the panel takes nothing else from the internet ([docs/UPDATES.md](docs/UPDATES.md)). The install page
 also shows the panel's log and every setting over the cable, and what it says about itself: its version, address, Wi-Fi, memory and Spotify.
 
-**You need** a [Pimoroni Cosmic Unicorn](https://shop.pimoroni.com/products/space-unicorns?variant=40842632953939) (32 × 32 RGB LEDs,
+**For the 32 × 32 build**, use a [Pimoroni Cosmic Unicorn](https://shop.pimoroni.com/products/space-unicorns?variant=40842632953939) (32 × 32 RGB LEDs,
 Raspberry Pi Pico W, a light sensor and nine keys; nothing is soldered), a USB cable for the first install and for power, and a 2.4 GHz
 Wi-Fi network with Home Assistant on it, or a Spotify account (Premium for the account that makes the Spotify app).
 
@@ -139,7 +145,7 @@ curl -X POST "http://<panel>/api/clear?target=idle"                             
 curl -X POST "http://<panel>/api/brightness?value=40"
 curl -X POST "http://<panel>/api/player?entity=media_player.kitchen"
 curl -o frame.png http://<panel>/api/frame.png                                     # Home Assistant Generic Camera still image
-curl -o frame.bmp http://<panel>/api/frame.bmp                                     # what the LEDs show, 32x32
+curl -o frame.bmp http://<panel>/api/frame.bmp                                     # what the LEDs show, 32x32 or 64x64
 ```
 
 Pictures: JPEG (baseline, not progressive), PNG (8 bits per channel, not interlaced) or GIF, at most 96 KB when sent, any size when fetched from
@@ -152,11 +158,12 @@ Linux or macOS with Node 20.11 or newer, git, Python 3 and g++. Run `npm install
 
 | Command | |
 |---|---|
+| `npm run matrix-s3` | Builds the [MatrixPortal S3 64 × 64 port](docs/MATRIX-S3.md) as separate factory and OTA binaries. |
 | `npm run esphome` | Builds `build/now-playing-cosmic-unicorn.uf2` for USB and the files of an update. The first run fetches ESPHome 2026.12.1 with its compilers (about 1.4 GB) into `.tools/`; `ESPHOME_TOOLS=/path/to/esphome` reuses a copy with `venv/` and `pio/` in it. |
 | `npm test` | The firmware's own code, compiled with g++ on this computer, the scripts and the site. |
 | `npm run preview -- --image cover.jpg --out preview.png --state paused --time 21:07` | What the panel would show, drawn by its own code. Every option is at the top of [scripts/preview.mjs](scripts/preview.mjs). |
 | `npm run site -- --serve` | Builds the site into `site/dist` and serves it on this computer. `--address https://example.com/now-playing/` builds it for where it will be served: the Spotify redirect URI is `<address>callback/`. |
-| `npm run release` | The four files of a release, checked, in `build/release-<version>`. |
+| `npm run release` | Both firmware builds and the card, checked, in `build/release-<version>`. |
 | `python3 scripts/media.py` | The pictures of this README and of the welcome page, from renders of the panel's own code. |
 
 The tests run on GitHub for every push and pull request (`.github/workflows/test.yml`). When the version in `package.json` goes up on `main`, the [release workflow](.github/workflows/release.yml) runs the tests and waits for [owner approval](docs/UPDATES.md#making-a-release) before building, signing and publishing. The site deploys separately on GitHub Pages

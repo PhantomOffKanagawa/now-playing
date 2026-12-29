@@ -12,21 +12,37 @@
 #include "esphome/core/version.h"
 #include "esphome/components/logger/logger.h"
 #include "esphome/components/network/util.h"
+#ifndef USE_ESP32
 #include <Arduino.h>
+#endif
 
 namespace esphome { namespace artpanel {
 namespace {
-// The logger keeps its port to itself; it is reached as artpanel.cpp reaches the Wi-Fi's members, and for the same version of ESPHome.
+#ifndef USE_ESP32
+// The logger keeps its port to itself; it is reached as tidepool.cpp reaches the Wi-Fi's members, and for the same version of ESPHome.
 template <class Tag, typename Tag::type Member> struct Reach { friend typename Tag::type reach(Tag) { return Member; } };
 struct Console { using type = Stream *logger::Logger::*; friend type reach(Console); }; template struct Reach<Console, &logger::Logger::hw_serial_>;
 
+#endif
 UsbPort lines;
-ArtPanel *self = nullptr;  // for hello
+ArtPanel *self = nullptr;
 uint32_t improvAt = 0;
 
 /** The port as the logger and Improv see it from now on. What is written goes out as before; what is read is only what is not ours. */
+#ifdef USE_ESP32
+struct Console {
+  int available() { return 1; }
+  int read() { uint8_t c; return logger::global_logger->console_read(c) ? c : -1; }
+  int availableForWrite() { return 256; }
+  void write(const uint8_t *p, size_t n) { logger::global_logger->console_write(p, n); }
+};
+struct Tap {
+  Console console, *port = &console;
+#else
 struct Tap : public Stream {
-  Stream *port = nullptr; uint8_t kept[64]; int first = 0, n = 0, spelled = 0;
+  Stream *port = nullptr;
+#endif
+  uint8_t kept[64]; int first = 0, n = 0, spelled = 0;
   void pump() {
     static const char IMPROV[] = "IMPROV"; uint8_t on[5];
     while (!lines.waiting() && n <= (int) sizeof kept - 5 && port->available() > 0) { // what comes after a line of ours stays in the port until that line is answered
@@ -35,6 +51,7 @@ struct Tap : public Stream {
       for (int i = 0; i < more; i++) { kept[(first + n++) % sizeof kept] = on[i]; spelled = on[i] == (uint8_t) IMPROV[spelled] ? spelled + 1 : on[i] == 'I'; if (spelled == 6) { spelled = 0; improvAt = millis() | 1; } }
     }
   }
+#ifndef USE_ESP32
   int available() override { pump(); return n; }
   int read() override { pump(); if (!n) return -1; const int c = kept[first]; first = (first + 1) % sizeof kept; n--; return c; }
   int peek() override { pump(); return n ? kept[first] : -1; }
@@ -42,6 +59,7 @@ struct Tap : public Stream {
   size_t write(const uint8_t *buffer, size_t size) override { return port->write(buffer, size); }
   int availableForWrite() override { return port->availableForWrite(); }
   void flush() override { port->flush(); }
+#endif
 } tap;
 
 enum Kind : uint8_t { SELECT, NUMBER, SWITCH, TEXT, LIGHT, BUTTON, SENSOR, TEXT_SENSOR };
@@ -136,7 +154,7 @@ struct Entities : UsbThings {
     if (k >= portal_notes().count()) return (size_t) snprintf(to, size, "\"at\":%u,\"times\":%d,\"note\":\"later ones that found no room\"", (unsigned) (millis() / 1000), portal_notes().missed());
     const auto &n = portal_notes().note(k); int len = snprintf(to, size, "\"at\":%u,\"times\":%u,\"note\":", (unsigned) n.at, (unsigned) n.times); len += (int) jsonText(to + len, size - (size_t) len, n.text); return (size_t) len; }
   size_t hello(char *to, size_t size) override {
-    size_t at = (size_t) snprintf(to, size, "\"name\":"); at += jsonText(to + at, size - at, App.get_name().c_str()); at += (size_t) snprintf(to + at, size - at, ",\"version\":\"" ESPHOME_PROJECT_VERSION "\",\"board\":\"" "cosmic_unicorn" "\"");
+    size_t at = (size_t) snprintf(to, size, "\"name\":"); at += jsonText(to + at, size - at, App.get_name().c_str()); at += (size_t) snprintf(to + at, size - at, ",\"version\":\"" ESPHOME_PROJECT_VERSION "\",\"board\":\"" ARTPANEL_BOARD "\"");
     // Its address in the home's network, so that the setup site can open the panel's own pages (empty while it has none).
     std::string ip; if (network::is_connected()) for (const auto &a : network::get_ip_addresses()) if (a.is_ip4() && a.is_set()) { char b[48]; ip = a.str_to(b); break; }
     at += (size_t) snprintf(to + at, size - at, ",\"address\":"); at += jsonText(to + at, size - at, ip.c_str());
@@ -150,10 +168,23 @@ struct Entities : UsbThings {
 } entities;
 }
 
+#ifdef USE_ESP32
+bool read_improv(uint8_t &byte) {
+  tap.pump();
+  if (!tap.n) return false;
+  byte = tap.kept[tap.first];
+  tap.first = (tap.first + 1) % sizeof tap.kept;
+  --tap.n;
+  return true;
+}
+#endif
 /** From here on the lines of the protocol are taken out of what the port receives. Once, when the logger has its port. */
 void ArtPanel::listen_to_cable() {
-  self = this; Stream *&port = logger::global_logger->*reach(Console()); if (!port || port == &tap) return;
+  self = this;
+#ifndef USE_ESP32
+  Stream *&port = logger::global_logger->*reach(Console()); if (!port || port == &tap) return;
   tap.port = port; port = &tap;
+#endif
 }
 /** Reads what arrived and answers. Called for every pass of the loop. */
 void ArtPanel::answer_cable() { if (!tap.port) return; tap.pump(); lines.work(entities); }

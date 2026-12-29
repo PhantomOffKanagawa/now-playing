@@ -19,7 +19,12 @@ export function settingsPanel(box, panel, connect) {
   const say = text => { state.textContent = text; };
   async function load() {
     say(t('set.asking')); list.textContent = '';
-    try { const h = await panel.hello(); things = await panel.list(); say(t('set.connected', { name: h.name ?? '', version: h.version ?? '', n: things.length })); draw(); again.hidden = false; }
+    try { const h = await panel.hello(); things = await panel.list();
+      if (h.board === 'matrix_portal_s3') {
+        const unsupported = new Set(['auto_brightness','least_brightness','room_light','night_below_room_light','check_spotify_certificates']);
+        things = things.filter(x => !unsupported.has(x.id));
+      }
+      say(t('set.connected', { name: h.name ?? '', version: h.version ?? '', n: things.length })); draw(); again.hidden = false; }
     catch (e) { say(e.message === 'no answer' ? t('set.noanswer') : t('set.said', { error: e.message })); }
   }
   function draw() {

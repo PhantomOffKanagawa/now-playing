@@ -1,4 +1,4 @@
-// Colors for LEDs: sRGB to linear light and back, the area-average shrink that turns any picture into 32x32 LEDs, and the
+// Colors for LEDs: sRGB to linear light and back, the area-average shrink that turns any picture into the LED grid, and the
 // color tuning that makes a cover look right on bare LEDs. Nothing of Arduino or ESPHome is included here, so that a computer
 // compiles and tests it (test/core.cpp) and the preview tool draws exactly what the panel draws.
 #pragma once
@@ -6,12 +6,42 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#ifdef ESP_PLATFORM
+#include "esp_heap_caps.h"
+#endif
 
 namespace esphome {
 namespace artpanel {
 
-/** The LEDs of the panel: 32 by 32, three bytes each, row by row from the top left. */
-constexpr int W = 32, H = 32, BYTES = W * H * 3;
+/** The LEDs of the panel: three bytes each, row by row from the top left. */
+#ifndef ARTPANEL_SIDE
+#define ARTPANEL_SIDE 32
+#endif
+constexpr int W = ARTPANEL_SIDE, H = W, BYTES = W * H * 3;
+constexpr int DESIGN = 32;
+static_assert(W == DESIGN || W == 2 * DESIGN);
+
+// Keep bulk pixel data out of the S3's internal DMA and networking heap.
+#ifdef ESP_PLATFORM
+inline void *pixelMemory(size_t size) { return heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
+template<size_t N> class Pixels {
+  uint8_t *data_;
+ public:
+  Pixels() : data_(static_cast<uint8_t *>(pixelMemory(N))) {
+    if (!data_) abort();
+    memset(data_, 0, N);
+  }
+  ~Pixels() { free(data_); }
+  Pixels(const Pixels &) = delete;
+  Pixels &operator=(const Pixels &) = delete;
+  operator uint8_t *() { return data_; }
+  operator const uint8_t *() const { return data_; }
+};
+#else
+inline void *pixelMemory(size_t size) { return malloc(size); }
+template<size_t N> using Pixels = uint8_t[N];
+#endif
+using FramePixels = Pixels<BYTES>;
 
 /** Linear light in 12 bits (0..4095) for every 8-bit sRGB value, and the way back from 12 bits. Averaging and fading happen in
  *  linear light: averaging sRGB values directly makes every edge between a dark and a light area too dark. */
@@ -65,8 +95,8 @@ class Shrink {
     if (w <= 0 || h <= 0 || w > MOST || h > MOST) return false;
     // The sums come from the heap when first needed, in two blocks of 12 and 4 KB: blocks of that size are to be had where one of 16 KB
     // (the two as one) was not, once a connection's buffer had come and gone (decode.cpp says more). Kept until the Shrink goes.
-    if (!sum_) sum_ = (uint32_t *) malloc(W * H * 3 * sizeof(uint32_t));
-    if (!cover_) cover_ = (uint32_t *) malloc(W * H * sizeof(uint32_t));
+    if (!sum_) sum_ = (uint32_t *) pixelMemory(W * H * 3 * sizeof(uint32_t));
+    if (!cover_) cover_ = (uint32_t *) pixelMemory(W * H * sizeof(uint32_t));
     if (!sum_ || !cover_) return false;
     memset(sum_, 0, W * H * 3 * sizeof(uint32_t));
     memset(cover_, 0, W * H * sizeof(uint32_t));

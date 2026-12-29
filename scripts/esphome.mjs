@@ -18,7 +18,7 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { FILE, NAME, root, version } from './project.mjs';
 import { KEY, keyHeader, manifest, mustNotHold, newKey, publicHalf, sign, signedProgram, sumOf } from './sign.mjs';
@@ -30,8 +30,9 @@ export const ESPHOME = '2026.12.1', PIMORONI = '536ba404f6f576cd177ffbda295e01af
  *  replaced (48 frames of 3 KB each, 147 KB), the settings twice, and the blocks LittleFS needs for itself. */
 export const FLASH = 2093056, ROOM = 1024 * 1024, SPARE = 320 * 1024;
 
-const tools = join(root, '.tools'), home = process.env.ESPHOME_TOOLS || join(tools, 'esphome'), program = join(home, 'venv/bin/esphome'), data = join(tools, 'esphome-data');
-const pimoroni = join(tools, 'pimoroni-pico'), stage = join(root, 'firmware/gen'), part = join(stage, 'components/artpanel'), source = join(root, 'firmware');
+const matrix = process.argv.includes('--matrix-s3');
+const tools = join(root, '.tools'), home = process.env.ESPHOME_TOOLS || join(tools, 'esphome'), program = join(home, 'venv/bin/esphome'), data = join(tools, matrix ? 'esphome-s3' : 'esphome-data');
+const pimoroni = join(tools, 'pimoroni-pico'), stage = join(root, matrix ? 'firmware/gen/s3' : 'firmware/gen/pico'), part = join(stage, 'components/artpanel'), source = join(root, 'firmware');
 /** What of Pimoroni's repository the firmware uses: the panel's driver and bitbank's decoders (Apache 2.0 for JPEGDEC and PNGdec, zlib's license for zlib). */
 const PIMORONI_FILES = ['cosmic_unicorn/cosmic_unicorn.cpp', 'pico_synth/pico_synth.cpp', 'jpegdec/JPEGDEC.cpp', 'pngdec/PNGdec.cpp',
   ...['adler32', 'crc32', 'infback', 'inffast', 'inflate', 'inftrees', 'zutil'].map(f => `pngdec/${f}.c`)];
@@ -57,19 +58,65 @@ function fetchTools() {
 }
 
 /** Everything ESPHome needs, in firmware/gen. Arduino has a HIGH of its own, and Pimoroni's driver includes its synthesizer by a relative path. */
-function gather(pem, strict) {
+function gather(pem, strict, keyFile) {
   rmSync(stage, { recursive: true, force: true }); mkdirSync(part, { recursive: true });
   const put = (from, name) => writeFileSync(join(part, name), (FAST[name] ? `#pragma GCC optimize("${FAST[name]}")\n` : '') + readFileSync(from, 'utf8')
     .replace('"../pico_synth/', '"pico_synth/').replace('#include "pico_synth.hpp"', '#include "pico_synth/pico_synth.hpp"'));
   const own = join(source, 'components/artpanel');
-  for (const f of readdirSync(own)) if (/\.(py|h|cpp)$/.test(f)) put(join(own, f), f);
-  for (const f of PIMORONI_FILES) put(join(pimoroni, 'libraries', f), f.split('/').pop());
+  for (const f of readdirSync(own)) if (/\.(py|h|cpp)$/.test(f)) {
+    if (matrix && ['board_cosmic_unicorn.cpp','stack_thunk.cpp','verify.cpp','cosmic_unicorn.pio.h','audio_i2s.pio.h'].includes(f)) continue;
+    put(join(own, f), f);
+  }
+  for (const f of PIMORONI_FILES) if (!matrix || /^(jpegdec|pngdec)/.test(f)) put(join(pimoroni, 'libraries', f), f.split('/').pop());
+  if (matrix) {
+    // IDF builds C sources separately from C++ flags. Keep decoder-only
+    // headers private so ESPHome doesn't include zlib internals in main.cpp.
+    const headers = new Map();
+    for (const decoder of ['jpegdec','pngdec']) {
+      const dir = join(pimoroni,'libraries',decoder);
+      for (const f of readdirSync(dir)) if (/\.(h|inl)$/.test(f)) headers.set(f, join(dir,f));
+    }
+    for (const f of readdirSync(part).filter(f => /\.(c|cpp)$/.test(f))) {
+      const file = join(part,f);
+      const src = readFileSync(file,'utf8').replace(/(#\s*include )"([^"]+)"/g, (line, prefix, header) =>
+        headers.has(header) ? prefix + JSON.stringify(headers.get(header)) : line);
+      writeFileSync(file, (f.endsWith('.c') ? '#define Z_PREFIX\n' : ['JPEGDEC.cpp','PNGdec.cpp'].includes(f) ? '#define memcpy_P memcpy\n' : '') + src);
+    }
+  }
   const openapi = JSON.stringify(JSON.parse(readFileSync(join(root, 'docs/openapi.json'), 'utf8')));
   writeFileSync(join(part, 'openapi.h'), `// Written by scripts/esphome.mjs from docs/openapi.json.\n#pragma once\nstatic const char OPENAPI[] = ${JSON.stringify(openapi)};\n`);
   writeFileSync(join(part, 'update_key.h'), keyHeader(pem, strict));
   const real = p => { try { return realpathSync(p); } catch { return p; } };
   const lib = join(pimoroni, 'libraries');
   writeFileSync(join(part, 'places.json'), JSON.stringify({ include: [pimoroni, lib, join(lib, 'pico_graphics'), join(lib, 'jpegdec'), join(lib, 'pngdec'), join(lib, 'cosmic_unicorn')], hide: [...new Set([homedir(), root, real(root), tools, real(tools), home, real(home)])] }));
+  if (matrix) {
+    const board = join(source,'boards/matrix_portal_s3');
+    cpSync(join(board,'matrix.csv'),join(stage,'matrix.csv'));
+    for (const f of readdirSync(board)) if (/\.(cpp|h)$/.test(f)) put(join(board,f), f);
+  }
+  if (matrix) {
+    // ESP-IDF reads the console directly. Route Improv through the same TP1
+    // demultiplexer as Arduino without modifying the installed ESPHome.
+    const source = execFileSync(join(home, 'venv/bin/python'), ['-c', 'import esphome.components.improv_serial as m; print(m.__file__)'], {encoding:'utf8'}).trim();
+    const dest = join(stage, 'components/improv_serial');
+    cpSync(dirname(source), dest, {recursive:true});
+    const header = join(dest, 'improv_serial_component.h');
+    const original = readFileSync(header,'utf8');
+    const patched = original.replace('logger::global_logger->console_read(byte)', 'esphome::artpanel::read_improv(byte)');
+    if (patched === original) throw new Error('ESPHome Improv console hook changed');
+    writeFileSync(header, '#include <cstdint>\nnamespace esphome::artpanel { bool read_improv(uint8_t &); }\n' + patched);
+  }
+  let hardware = readFileSync(join(source, 'boards', matrix ? 'matrix_portal_s3/panel.yaml' : 'cosmic_unicorn.yaml'), 'utf8');
+  if (matrix && pem) {
+    if (publicHalf(pem).modulus.length !== 384) throw new Error('MatrixPortal requires an RSA-3072 signing key');
+    hardware = hardware.replace('    advanced:', `
+      CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT: y
+      CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT: y
+      CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES: y
+      CONFIG_SECURE_BOOT_SIGNING_KEY: '${JSON.stringify(realpathSync(keyFile))}'
+    advanced:`);
+  }
+  writeFileSync(join(stage, 'hardware.yaml'), hardware);
   cpSync(join(source, 'panel.yaml'), join(stage, 'panel.yaml'));
 }
 
@@ -93,9 +140,9 @@ function pio() {
 }
 
 function esphome(command, more) {
-  const env = { ...process.env, PLATFORMIO_CORE_DIR: pio(), ESPHOME_DATA_DIR: data };
+  const env = { ...process.env, ...(matrix ? {} : {PLATFORMIO_CORE_DIR: pio()}), ESPHOME_DATA_DIR: data };
   const args = ['-s', 'update_room', String(ROOM), ...Object.entries(more).flatMap(([k, v]) => ['-s', k, v]), command, join(stage, 'panel.yaml')];
-  try { return execFileSync(program, args, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 27 }); }
+  try { return execFileSync(program, args, { env, encoding: 'utf8', stdio: matrix ? 'inherit' : ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 27 }); }
   catch (e) {
     const text = (e.stdout || '') + (e.stderr || ''); if (process.env.VERBOSE) console.error(text);
     throw new Error('ESPHome did not build it:\n' + (text.split('\n').filter(l => /error|overflow|invalid|will not fit|\[source|undefined reference/i.test(l) && !/Compiling/.test(l)).slice(0, 30).join('\n') || text.slice(-3000)));
@@ -114,11 +161,24 @@ if (import.meta.filename === process.argv[1]) try {
   if (player && !/^media_player\.[a-z0-9_]+$/.test(player)) throw new Error('--player wants the entity ID of a media player, such as media_player.living_room');
   if (ha && !/^https?:\/\/[^\s"\\/]+\/?$/.test(ha)) throw new Error('--home-assistant wants an address such as http://192.168.1.10:8123');
   if ((args.includes('--hotspot-password') && !/^[\x21-\x7e]{8,63}$/.test(secret)) || /["\\$]/.test(secret)) throw new Error('--hotspot-password wants 8 to 63 letters and digits without spaces, quotes, $ or \\');
-  fetchTools(); gather(pem, gift);
+  fetchTools(); gather(pem, gift, keyFile);
   const more = { version: called, updates, ...(secret ? { hotspot_password: secret } : {}), ...(player ? { player } : {}), ...(ha ? { home_assistant: ha.replace(/\/$/, '') } : {}) };
   if (args.includes('--check')) { esphome('config', more); console.log('panel.yaml is fine'); process.exit(0); }
   const out = join(data, 'build', NAME, '.pioenvs', NAME); for (const f of ['firmware.elf', 'firmware.bin']) rmSync(join(out, f), { force: true });
   esphome('compile', more);
+  if (matrix) {
+    const path = join(data,'build',NAME,'build'), dir = join(root,'build'), name = NAME + '-matrix-portal-s3';
+    const app = readFileSync(join(path,'firmware.ota.bin')), factory = readFileSync(join(path,'firmware.factory.bin'));
+    if (factory.readUInt16LE(12)!==9 || app.readUInt16LE(12)!==9 || app.length>0x300000 || !factory.subarray(65536,65536+app.length).equals(app) || mustNotHold(factory).length) throw new Error('Invalid S3 images or private data');
+    if (pem) execFileSync(join(home,'venv/bin/espsecure'),['verify-signature','--version','2','--keyfile',keyFile,join(path,'firmware.ota.bin')],{stdio:'inherit'});
+    mkdirSync(dir,{recursive:true});
+    writeFileSync(join(dir,name+'.factory.bin'),factory);
+    writeFileSync(join(dir,name+'.ota.bin'),app);
+    const info = manifest(called,name+'.ota.bin',app);
+    info.builds[0].chipFamily='ESP32-S3';
+    writeFileSync(join(dir,name+'.json'),JSON.stringify(info,null,2)+'\n');
+    process.exit(0);
+  }
   const bin = readFileSync(join(out, 'firmware.bin')), plain = small(bin), gz = pem ? sign(plain, pem) : plain, kb = n => (n / 1024).toFixed(0), to = join(root, 'build');
   if (pem && !signedProgram(gz, pem)) throw new Error('The signature that was just made is not right. Nothing was written to build/.');
   const leaks = mustNotHold(bin); if (leaks.length) throw new Error(`The program holds what must not leave the house (${leaks.join(', ')}). Nothing was written to build/.`);

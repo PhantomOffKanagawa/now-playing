@@ -15,10 +15,12 @@ extern "C" uint8_t *preview(int face, int layout, int backdrop, int color, int o
   for (int i = 0; i < 3; ++i) scene.clockColor[i] = color >> (16 - 8*i);
   if (over != 2) for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
     // Sample sleeve with a setting sun and two overlapping ridges.
-    int ink = ((65+y*6)<<16) | ((39+y*2)<<8) | 145;
-    if ((x-21)*(x-21)+(y-11)*(y-11) < 43) ink = 0xffb660;
-    if (y > 14+abs(x-8)/2) ink = 0x614fb3;
-    if (y > 18+abs(x-24)/3) ink = 0x252552;
+    constexpr int scale = W / DESIGN;
+    const int u=x/scale, v=y/scale;
+    int ink = ((65+v*6)<<16) | ((39+v*2)<<8) | 145;
+    if ((u-21)*(u-21)+(v-11)*(v-11) < 43) ink = 0xffb660;
+    if (v > 14+abs(u-8)/2) ink = 0x614fb3;
+    if (v > 18+abs(u-24)/3) ink = 0x252552;
     for (int i = 0; i < 3; ++i) pixels[3*(y*W+x)+i] = over ? ink >> (16-8*i) : 0;
   }
   if (over) {

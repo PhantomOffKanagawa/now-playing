@@ -7,6 +7,7 @@
 //   npm run site -- --downloads <address/>         where the firmware is downloaded (default: the newest release on Forgejo)
 //   npm run site -- --public                       the repository is public: no note about signing in for the download
 //   npm run site -- --serve [--port 8125]          build and serve it on this computer only
+import { MATRIX_FILE } from '../scripts/project.mjs';
 import { clockCard } from '../dashboard/bundle.mjs';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -26,7 +27,7 @@ export function values({ public: isPublic = false, address = isPublic ? 'https:/
   if (!/^https?:\/\/[^\s"'<>]+\/$/.test(address)) throw new Error('--address wants the full address of the site, ending in /, such as https://example.com/now-playing/');
   if (!/^https:\/\/[^\s"'<>]+\/$/.test(downloads)) throw new Error('--downloads wants an https address ending in /');
   const forge = downloads.startsWith(GITHUB) ? GITHUB : FORGEJO;  // the links to the source and the releases go where the downloads come from
-  return { public: isPublic, address, callback: address + 'callback/', download: downloads + FILE + '.uf2', releases: `${forge}/${REPOSITORY}/releases`, repository: `${forge}/${REPOSITORY}`, version: version() };
+  return { public: isPublic, address, callback: address + 'callback/', matrixDownload: downloads + MATRIX_FILE + '.factory.bin', download: downloads + FILE + '.uf2', releases: `${forge}/${REPOSITORY}/releases`, repository: `${forge}/${REPOSITORY}`, version: version() };
 }
 export function fill(text, v) { return text.replace(/\{\{(\w+(?:\.\w+)?)\}\}/g, (all, k) => { if (!(k in v)) throw new Error('no value for ' + all); return v[k]; }); }
 /** The texts that the browser's scripts use, as a script that sets globalThis.NP_TEXT; < is escaped so that no text can end the script. */

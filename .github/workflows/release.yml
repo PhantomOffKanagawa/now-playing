@@ -90,7 +90,7 @@ jobs:
           mkdir -p private
           (umask 077 && printf '%s\n' "$KEY" > private/update-key.pem)
       - name: Build
-        run: node scripts/release.mjs --updates "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/now-playing-cosmic-unicorn.json"
+        run: node scripts/release.mjs --signed --updates "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/now-playing-cosmic-unicorn.json"
       - name: Take the key away again
         if: always()
         run: rm -f private/update-key.pem
@@ -103,5 +103,5 @@ jobs:
         run: |
           dir="build/release-$VERSION"
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Now Playing $VERSION" --notes-file "$dir/notes.md" --latest \
-            "$dir/now-playing-cosmic-unicorn.uf2" "$dir/now-playing-cosmic-unicorn.bin.gz" "$dir/now-playing-cosmic-unicorn.bin.gz.md5" "$dir/now-playing-cosmic-unicorn.json" "$dir/now-playing-clock.js"
+            "$dir/now-playing-cosmic-unicorn.uf2" "$dir/now-playing-cosmic-unicorn.bin.gz" "$dir/now-playing-cosmic-unicorn.bin.gz.md5" "$dir/now-playing-cosmic-unicorn.json" "$dir/now-playing-matrix-portal-s3.factory.bin" "$dir/now-playing-matrix-portal-s3.ota.bin" "$dir/now-playing-matrix-portal-s3.json" "$dir/now-playing-clock.js"
           echo "Now Playing $VERSION is out: panels that look at GitHub are offered it within six hours." >> "$GITHUB_STEP_SUMMARY"

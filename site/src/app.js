@@ -10,6 +10,17 @@ import { t, th } from './text.js';
 // texts: wifi.err.invalid wifi.err.unknown wifi.err.join wifi.err.other wifi.err.timeout
 
 const $ = id => document.getElementById(id);
+const boards = [...document.querySelectorAll('input[name="board"]')];
+function selectBoard(name) {
+  const board = boards.find(input => input.value === name);
+  if (board) board.checked = true;
+}
+selectBoard(new URLSearchParams(location.search).get('board'));
+for (const board of boards) board.addEventListener('change', () => {
+  const url = new URL(location.href);
+  url.searchParams.set('board',board.value);
+  history.replaceState(null,'',url);
+});
 const SITE = document.documentElement.dataset.version || '', MOST = 2000;
 const link = new Link(), panel = link.supported ? new Panel(link) : null;
 globalThis.nowPlayingLink = link;  // for checks of the page with a stand-in port in place of navigator.serial
@@ -45,6 +56,7 @@ async function readStatus() {
   try {
     const hello = await panel.hello(), things = {};
     for (const id of Object.values(STATUS_IDS)) { try { const x = await panel.get(id); if (x) things[id] = x.value; } catch { /* an older panel may lack it */ } }
+    selectBoard(hello.board);
     drawStatus(statusRows(hello, things, SITE)); say('usbsay', '');
   } catch (e) { say('usbsay', e.message === 'no answer' ? t('status.noanswer') : portError(e), 'no'); }
 }

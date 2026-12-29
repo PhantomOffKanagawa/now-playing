@@ -1,8 +1,12 @@
 // SpotifyLink on the chip (spotify_link.h): the Arduino core's BearSSL client, checked against the roots in roots.h when "Check certificates"
 // is on and the clock is known. Connecting and the handshake take the first core for a moment (the LEDs go on, they are the second core's);
 // the answer is read in steps, as it arrives, into the JSON readers of spotify.h. No token is ever written to the log.
+#ifdef USE_ESP32
+#include "transport.h"
+#else
 #include <StackThunk.h>
 #include "tls_stack.h"
+#endif
 #include "spotify_link.h"
 #include "artpanel.h"
 #include "board.h"
@@ -11,9 +15,11 @@
 #include "esphome/core/log.h"
 #include "esphome/core/version.h"
 #include "esphome/components/network/util.h"
+#ifndef USE_ESP32
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#endif
 
 namespace esphome {
 namespace artpanel {
@@ -33,7 +39,10 @@ void SpotifyLink::forget() {
 
 void SpotifyLink::close() {
   if (client_) { client_->stop(); delete client_; client_ = nullptr; }
-  delete roots_; roots_ = nullptr; delete playback_; playback_ = nullptr; delete token_; token_ = nullptr; phase_ = IDLE;
+#ifndef USE_ESP32
+  delete roots_; roots_ = nullptr;
+#endif
+  delete playback_; playback_ = nullptr; delete token_; token_ = nullptr; phase_ = IDLE;
 }
 
 bool SpotifyLink::start(Job job) {
@@ -42,13 +51,16 @@ bool SpotifyLink::start(Job job) {
   // given back every 3 s, which left the heap in pieces, and the handshake is spared. The connection to the account server is closed after
   // its answer, as the token is refreshed once an hour.
   reused_ = !account && keptApi_ && client_ && client_->connected();
-  if (reused_) { before_ = least_ = (int) rp2040.getFreeHeap(); began_ = millis(); }
+  if (reused_) { before_ = least_ = (int) panel_->free_memory(); began_ = millis(); }
   else {
   close();
-  before_ = least_ = (int) rp2040.getFreeHeap();
+  before_ = least_ = (int) panel_->free_memory();
   if (before_ < TLS_NEEDS + MARGIN) { char why[96]; snprintf(why, sizeof why, "Waiting for memory: %d KB free, a connection needs %d KB", before_ / 1024, (TLS_NEEDS + MARGIN) / 1024); said(why); nextTry_ = millis() + 10000; return false; }
   const bool check = panel_->kept("check-certificates") > 0; const time_t now = (time_t) panel_->epoch();
   if (check && now < 1767225600) { said("Waiting for the clock, to check Spotify's certificates"); nextTry_ = millis() + 5000; return false; }
+#ifdef USE_ESP32
+  client_ = new Transport(true);
+#else
   // BearSSL reports error zero for DNS and TCP failures alike. Resolve first,
   // but still connect by name so TLS checks the hostname and sends SNI.
   IPAddress address;
@@ -61,9 +73,15 @@ bool SpotifyLink::start(Job job) {
   BearSSL::Session *&session = account ? accountSession_ : apiSession_; if (!session) session = new BearSSL::Session;
   client_->setSession(session);  // the last session with that host is taken up again: a shorter handshake
   if (check) { roots_ = new BearSSL::X509List(SPOTIFY_ROOTS); client_->setTrustAnchors(roots_); client_->setX509Time(now); } else client_->setInsecure();
+#endif
   client_->setTimeout(8000); App.feed_wdt();
   began_ = millis();
   if (!client_->connect(host, 443)) {
+#ifdef USE_ESP32
+    const auto reason = client_->error();
+    close();
+    said(std::string(host) + ": " + reason, true);
+#else
     char err[100] = "";
     const int code = client_->getLastSSLError(err, sizeof err);
     close();
@@ -74,9 +92,10 @@ bool SpotifyLink::start(Job job) {
     } else {
       said(std::string("TLS error ") + std::to_string(code) + " on " + host + ": " + err, true);
     }
+#endif
     nextTry_ = nextPoll_ = millis() + schedule_.after(Schedule::ERROR); return false;
   }
-  const int heap = (int) rp2040.getFreeHeap(); if (heap < least_) least_ = heap;
+  const int heap = (int) panel_->free_memory(); if (heap < least_) least_ = heap;
   ESP_LOGD(TAG, "Connected to %s in %u ms; memory free %d KB before, %d KB now", host, (unsigned) (millis() - began_), before_ / 1024, heap / 1024);
   keptApi_ = !account;
   }
@@ -138,7 +157,7 @@ void SpotifyLink::head() {
 void SpotifyLink::body() {
   uint8_t buf[512];
   for (int round = 0; round < 8; round++) {
-    const int heap = (int) rp2040.getFreeHeap(); if (heap < least_) least_ = heap;
+    const int heap = (int) panel_->free_memory(); if (heap < least_) least_ = heap;
     const int avail = client_->available();
     if (avail <= 0) break;
     int want = avail < (int) sizeof buf ? avail : (int) sizeof buf; if (!head_.chunked && left_ > 0 && want > left_) want = (int) left_;
@@ -155,7 +174,9 @@ void SpotifyLink::body() {
 void SpotifyLink::finish(bool complete) {
   const uint32_t now = millis(); const int status = complete ? head_.status : -1; const Job job = job_;
   Playback *playback = playback_; TokenAnswer *token = token_; playback_ = nullptr; token_ = nullptr;
+#ifndef USE_ESP32
   ESP_LOGD(TAG, "TLS stack used %u of %d bytes", (unsigned) stack_thunk_get_max_usage(), ARTPANEL_TLS_STACK);
+#endif
   if (reused_ && !complete) {  // the server had closed the kept connection in the meantime: once more, over a new one, right away
     close(); delete playback; delete token; nextPoll_ = nextTry_ = now; reused_ = false;
     if (job == COMMAND) commands_ |= sent_;
@@ -165,7 +186,7 @@ void SpotifyLink::finish(bool complete) {
   const bool soon = job == PLAYER && complete && playback && (status == 200) && playback->haveItem;  // playing or paused: the next poll is near
   if (!soon || head_.closing || !client_ || !client_->connected()) close();
   else phase_ = IDLE;  // the connection stays for the next poll, in a few seconds
-  const int after = (int) rp2040.getFreeHeap();
+  const int after = (int) panel_->free_memory();
   ESP_LOGD(TAG, "Answer %d in %u ms; memory free %d KB before, %d KB least, %d KB after", status, (unsigned) (now - began_), before_ / 1024, least_ / 1024, after / 1024);
   if (!told_ && status > 0) { told_ = true; ESP_LOGI(TAG, "First answer from Spotify in %u ms, with %d KB of memory free before, %d KB at the least, %d KB after", (unsigned) (now - began_), before_ / 1024, least_ / 1024, after / 1024); }
   switch (job) {

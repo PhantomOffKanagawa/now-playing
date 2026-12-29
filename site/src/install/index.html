@@ -15,7 +15,24 @@
   <h1>{{t:install.heading}}</h1>
   <p class="intro">{{t:install.intro}}</p>
   <p class="warn" id="noserial" hidden>{{t:usb.unsupported}}</p>
-  <div class="boards"><div class="board-card" aria-current="true"><b>{{t:board.name}}</b><small>{{t:board.about}}</small></div></div>
+  <div class="boards" role="radiogroup" aria-label="{{ta:studio.board}}">
+    <label class="board-card"><input type="radio" name="board" value="cosmic_unicorn" checked><b>{{t:board.name}}</b><small>{{t:board.about}}</small></label>
+    <label class="board-card"><input type="radio" name="board" value="matrix_portal_s3" id="matrix"><b>{{t:matrix.name}}</b><small>{{t:matrix.about}}</small></label>
+  </div>
+  <div class="matrix-only">
+    <div class="step" data-n="01"><div>
+      <h3>{{t:step.download.title}}</h3>
+      <p><a class="download" href="{{matrixDownload}}" download>{{t:matrix.download}}</a></p>
+      {{tp:matrix.warning}}
+    </div></div>
+    <div class="step" data-n="02"><div><h3>{{t:matrix.connect}}</h3>{{tp:matrix.hardware}}</div></div>
+    <div class="step" data-n="03"><div>
+      <h3>{{t:matrix.flash}}</h3>
+      <p><a class="pill primary" href="https://web.esphome.io/" target="_blank" rel="noopener">{{t:matrix.web}} ↗</a></p>
+      {{tp:matrix.instructions}}
+    </div></div>
+  </div>
+  <div class="pico-only">
 
   <div class="step" data-n="01"><div>
     <h3>{{t:step.download.title}}</h3>
@@ -37,6 +54,7 @@
     {{fig.drive}}
   </div></div>
 
+  </div>
   <div class="step" data-n="04" id="connect-step"><div>
     <h3>{{t:step.wifi.title}}</h3>
     {{tp:step.wifi.text}}
@@ -58,12 +76,15 @@
       <p class="note">{{t:log.never}} {{t:usb.linux}}</p>
     </div>
     <h4>{{t:step.wifi.phone}}</h4>
-    {{tp:hotspot.opens}}{{tp:hotspot.keys}}{{tp:hotspot.page}}{{tp:hotspot.off}}
+    {{tp:hotspot.opens}}
+    <div class="pico-only">{{tp:hotspot.keys}}{{tp:hotspot.off}}</div>
+    <div class="matrix-only">{{tp:matrix.hotspot}}</div>
+    {{tp:hotspot.page}}
   </div></div>
 
   <div class="step" data-n="05" id="ha"><div>
     <h3>{{t:step.ha.title}}</h3>
-    {{tp:ha.find}}
+    {{tp:ha.find}}{{tp:ha.camera}}
     <p class="note"><a href="https://my.home-assistant.io/redirect/config_flow_start?domain=esphome" target="_blank" rel="noopener">{{t:ha.add}} ↗</a></p>
     {{tp:ha.player}}{{tp:ha.voice}}{{tp:ha.address}}{{tp:ha.actions}}{{tp:ha.source}}
   </div></div>
@@ -105,8 +126,9 @@
 
   <div class="step" data-n="··"><div>
     <h3>{{t:keys.title}}</h3>
-    <dl class="keys"><dt>A</dt><dd>{{t:keys.a}}</dd><dt>B</dt><dd>{{t:keys.b}}</dd><dt>C</dt><dd>{{t:keys.c}}</dd><dt>D</dt><dd>{{t:keys.d}}</dd><dt>{{t:keys.sleep.name}}</dt><dd>{{t:keys.sleep}}</dd><dt>{{t:keys.vol.name}}</dt><dd>{{t:keys.vol}}</dd><dt>{{t:keys.bright.name}}</dt><dd>{{t:keys.bright}}</dd></dl>
-    {{tp:keys.erase}}{{tp:keys.events}}
+    <div class="matrix-only">{{tp:matrix.buttons}}{{tp:matrix.hotspot}}</div>
+    <div class="pico-only"><dl class="keys"><dt>A</dt><dd>{{t:keys.a}}</dd><dt>B</dt><dd>{{t:keys.b}}</dd><dt>C</dt><dd>{{t:keys.c}}</dd><dt>D</dt><dd>{{t:keys.d}}</dd><dt>{{t:keys.sleep.name}}</dt><dd>{{t:keys.sleep}}</dd><dt>{{t:keys.vol.name}}</dt><dd>{{t:keys.vol}}</dd><dt>{{t:keys.bright.name}}</dt><dd>{{t:keys.bright}}</dd></dl>
+    {{tp:keys.erase}}</div>{{tp:keys.events}}
   </div></div>
 
   <footer>

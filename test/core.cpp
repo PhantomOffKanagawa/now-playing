@@ -8,6 +8,7 @@
 #include <vector>
 #include "decode.h"
 #include "snapshot.h"
+#include "panel_jpeg.h"
 #include "media.h"
 #include "board.h"
 #include "panel.h"
@@ -135,6 +136,17 @@ static void decoding() {
     uint8_t mem[8192]; Window w(mem, sizeof mem, &b, SNAPSHOT_SIZE);
     const Decoded d = decodePicture(w, Look(), keep, &f);
     CHECK(d.ok && f.rgb.size() == 1 && !memcmp(f.rgb[0].data(),rgb,BYTES));
+  }
+  {
+    PanelJpeg jpeg;
+    uint8_t rgb[BYTES] = {}; rgb[0] = 255; rgb[BYTES-1] = 255;
+    const size_t n = jpeg.encode(rgb, W*3);
+    CHECK(n && n <= PanelJpeg::CAPACITY);
+    Frames f; Bytes b; b.data.assign(jpeg.data, jpeg.data+n);
+    uint8_t mem[8192]; Window w(mem, sizeof mem, &b, n);
+    const Decoded d = decodePicture(w, Look(), keep, &f);
+    CHECK(d.ok && d.width == W*8 && d.height == H*8 && f.rgb.size() == 1 &&
+          f.rgb.front().front() > 240 && f.rgb.front().back() > 240);
   }
   { Frames f; Bytes b; b.data.assign(100, 0x42); uint8_t m[4096]; Window w(m, sizeof m, &b, 100); const Decoded d = decodePicture(w, Look(), keep, &f); CHECK(!d.ok && d.kind == Kind::UNKNOWN); }
   // Truncated: half a JPEG fails or decodes, but never hangs or reads past the end.

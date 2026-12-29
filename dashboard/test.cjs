@@ -18,6 +18,14 @@ states[c.entityId('brightness')]={state:'on',attributes:{brightness:76}};
 for(const [k,v] of Object.entries({track_title:'Sunlight',track_album:'Clouds',track_artist:'Test',track_duration:'200',track_progress:'60',playback_state:'playing'}))states['sensor.now_playing_example_'+k]={state:v};
 c.hass={config:{time_zone:'America/Chicago'},states,callService:async(d,s,a)=>window.actions.push([d,s,a])};
 });
+assert.deepEqual(await p.evaluate(()=>{
+ const C=customElements.get('now-playing-clock'), prefix='now_playing_example';
+ const states={'camera.now_playing_example_panel':{}, 'camera.kitchen':{}};
+ const entities={'select.now_playing_example_clock_face':{device_id:'a'},'camera.kitchen':{device_id:'a'}};
+ const first=C.panelCamera({states,entities},prefix);
+ entities['camera.now_playing_example_panel']={device_id:'b'};
+ return [first,C.panelCamera({states,entities},prefix)];
+}),['camera.now_playing_example_panel','camera.kitchen']);
 const picker=await p.evaluate(()=>{
  const C=customElements.get('now-playing-clock');
  const c=document.querySelector('now-playing-clock');
@@ -36,6 +44,17 @@ assert.deepEqual(picker,[1,'select.now_playing_example_clock_face','camera.now_p
 await p.waitForFunction(()=>document.querySelector('now-playing-clock').w);
 assert.equal(await p.evaluate(()=>window.customCards.find(e=>e.type==='now-playing-clock').name),require('../hacs.json').name);
 assert.equal(await p.locator('header h2').textContent(),'Now Playing');
+for (const [board,side] of [['MatrixPortal S3',64],['Cosmic Unicorn',32]]) {
+  await p.evaluate(board=>{
+    const c=document.querySelector('now-playing-clock');
+    c.hass={...c.h,states:{...c.h.states,'sensor.now_playing_example_display_board':{state:board}}};
+  },board);
+  await p.waitForFunction(side=>{
+    const c=document.querySelector('now-playing-clock');
+    return c.w && c.side===side && c.root.querySelector('.stage small').textContent.includes(side+'×'+side);
+  },side);
+  assert.equal(await p.locator('[data-key="auto"]').count(),side===32?1:0);
+}
 assert.equal(await p.locator('time').textContent(),'2:00 / 3:20');
 assert.equal(await p.locator('.tile').count(),18);
 await p.click('[data-move="1"]');
