@@ -27,6 +27,7 @@ jobs:
           node-version: 22
       - name: Build
         run: |
+          npm ci
           node site/build.mjs --public --downloads "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/"
           node --test test/site.test.mjs
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

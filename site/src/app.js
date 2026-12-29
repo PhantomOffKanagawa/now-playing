@@ -1,13 +1,12 @@
-// The setup page: one USB connection (link.js) for the panel's status, Wi-Fi (Improv), every setting (NP1) and the log, and the Spotify
+// The setup page: one USB connection (link.js) for the panel's status, the official Improv Wi-Fi dialog, every setting (NP1) and the log, and the Spotify
 // sign-in that this site makes (spotify.js) and hands to the panel. Every word is in site/text.md (src/text.js).
 import { Link, colors } from './link.js';
 import { Panel } from './panel.js';
-import { joinWifi } from './improv.js';
+import { wifiSetup } from './improv.js';
 import { STATUS_IDS, statusRows } from './status.js';
 import { settingsPanel } from './settings.js';
 import { KEYS, beginSignIn, isClient } from './spotify.js';
 import { t, th } from './text.js';
-// texts: wifi.err.invalid wifi.err.unknown wifi.err.join wifi.err.other wifi.err.timeout
 
 const $ = id => document.getElementById(id);
 const boards = [...document.querySelectorAll('input[name="board"]')];
@@ -15,7 +14,6 @@ function selectBoard(name) {
   const board = boards.find(input => input.value === name);
   if (board) board.checked = true;
 }
-selectBoard(new URLSearchParams(location.search).get('board'));
 for (const board of boards) board.addEventListener('change', () => {
   const url = new URL(location.href);
   url.searchParams.set('board',board.value);
@@ -53,6 +51,7 @@ function drawStatus(rows) {
   dl.hidden = !rows.length;
 }
 async function readStatus() {
+  if (link.borrowed) return;
   try {
     const hello = await panel.hello(), things = {};
     for (const id of Object.values(STATUS_IDS)) { try { const x = await panel.get(id); if (x) things[id] = x.value; } catch { /* an older panel may lack it */ } }
@@ -68,23 +67,16 @@ $('connect').addEventListener('click', async () => {
 let settings = null;
 link.onState(s => {
   $('connect').textContent = s === 'open' ? t('usb.disconnect') : t('usb.connect');
-  document.body.classList.toggle('connected', s === 'open'); $('wifi').hidden = s !== 'open';
+  document.body.classList.toggle('connected', s === 'open');
   if (s !== 'open') { clearInterval(statusTimer); $('status').hidden = true; say('usbsay', s === 'lost' ? t('status.lost') : t('status.idle'), s === 'lost' ? 'no' : ''); }
   if (s === 'lost') settings?.lost();
   $('logstate').textContent = s === 'open' ? t('log.open') : s === 'lost' ? t('log.lost') : t('log.idle'); $('log').classList.toggle('on', s === 'open');
 });
-$('wifi').addEventListener('submit', async e => {
-  e.preventDefault();
-  const ssid = $('ssid').value.trim(); if (!ssid) return say('wifisay', t('wifi.empty'), 'no');
-  $('join').disabled = true;
-  try {
-    await connect(); say('wifisay', t('wifi.sending'));
-    const page = await joinWifi(link, ssid, $('password').value, { said: s => say('wifisay', s === 'connecting' ? t('wifi.connecting') : t('wifi.ready')) });
-    $('password').value = '';
-    say('wifisay', page ? t('wifi.done', { page: page.replace(/^https?:\/\//, '').replace(/\/$/, '') }) : t('wifi.donenoaddr'), 'ok');
-    if (panel) setTimeout(readStatus, 3000);
-  } catch (err) { say('wifisay', err.key ? t(err.key) : err.message, 'no'); } finally { $('join').disabled = false; }
-});
+wifiSetup($('wifi'), link, result => {
+  if (result.provisioned) say('wifisay', t('wifi.done'), 'ok');
+  else if (result.error) say('wifisay', t('wifi.failed'), 'no');
+  else say('wifisay', '');
+}, readStatus);
 
 // ---- 6. Spotify: the sign-in starts here and comes back from callback/ in the tab's session storage
 const REDIRECT = $('redirect').textContent.trim();

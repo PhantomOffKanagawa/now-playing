@@ -1,4 +1,4 @@
-// Builds the setup site from site/src into site/dist: plain files, no dependencies. The page's own address is a build option, because
+// Builds the setup site from site/src into site/dist: static files with the Improv SDK bundled. The page's own address is a build option, because
 // it is the redirect URI that every owner registers in their Spotify app (its callback/ page). Every word comes from site/text.md
 // (text.mjs), which is checked first: a build with a missing or unused text stops and says which.
 //
@@ -8,6 +8,7 @@
 //   npm run site -- --public                       the repository is public: no note about signing in for the download
 //   npm run site -- --serve [--port 8125]          build and serve it on this computer only
 import { MATRIX_FILE } from '../scripts/project.mjs';
+import { buildSync } from 'esbuild';
 import { clockCard } from '../dashboard/bundle.mjs';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -39,17 +40,23 @@ const stamp = (text, f, mark) => !/\.(html|js)$/.test(f) ? text
   : text.replace(/((?:href|src)="|from ['"]|import\(['"])(\.{0,2}\/?[\w./-]+\.(?:css|js))(?=['"])/g, (all, lead, path) => /^(\/\/|https?:)/.test(path) ? all : `${lead}${asset(path, mark)}`);
 // Setup must work even when secondary requests stall. Embed the static module
 // tree as data URLs, keeping native module scopes and shared imports intact.
-function inlineModule(file) {
+// Include the official Improv dialog and its lazy imports in the standalone install page.
+function improvBundle() {
+  return buildSync({ entryPoints:[join(SRC,'improv.js')], bundle:true, format:'esm', target:'es2022',
+    write:false, minify:true, legalComments:'inline' }).outputFiles[0].text;
+}
+function inlineModule(file, improv) {
+  if (file === join(SRC,'improv.js')) return improv;
   return readFileSync(file, 'utf8').replace(/^(import .*? from )['"](\.{1,2}\/[^'"]+\.js)['"]/gm, (_, prefix, path) => {
-    const source = inlineModule(join(dirname(file), path));
+    const source = inlineModule(join(dirname(file), path), improv);
     return `${prefix}'data:text/javascript;base64,${Buffer.from(source).toString('base64')}'`;
   });
 }
 
-function standalone(html, file) {
+function standalone(html, file, improv) {
   return html.replace('<link rel="stylesheet" href="../styles.css">', () => `<style>${readFileSync(join(SRC, 'styles.css'), 'utf8')}</style>`)
     .replace(/<script type="module" src="([^"]+)"><\/script>/, (_, path) =>
-      `<script type="module">${inlineModule(join(SRC, dirname(file), path))}</script>`);
+      `<script type="module">${inlineModule(join(SRC, dirname(file), path), improv)}</script>`);
 }
 
 /** Every file under a folder, as paths relative to it. */
@@ -61,18 +68,18 @@ export function build(options = {}, to = DIST) {
   const all = files(SRC), file = FILE + '.uf2', words = { version: v.version, file, releases: v.releases, repository: v.repository, callback: v.callback };
   const fig = { 'fig.download': DOWNLOAD(), 'fig.bootsel': BOOTSEL(), 'fig.drive': DRIVE(), 'fig.wifi': WIFI() };
   // The stamp is a hash of every source file, so that any change to the site, released or not, asks for new copies.
-  const card = clockCard();
+  const card = clockCard(), improv = improvBundle();
   writeFileSync(join(to, 'now-playing-clock.js'), card);
-  const mark = createHash('sha256').update(card).update(all.sort().map(f => f + readFileSync(join(SRC, f), 'utf8')).join('')).update(v.version).digest('hex').slice(0, 10);
+  const mark = createHash('sha256').update(card).update(improv).update(all.sort().map(f => f + readFileSync(join(SRC, f), 'utf8')).join('')).update(v.version).digest('hex').slice(0, 10);
   writeFileSync(join(to, asset('now-playing-clock.js', mark)), card);
   for (const f of all) {
     const out = join(to, f), up = f.includes('/') ? '../' : ''; mkdirSync(join(out, '..'), { recursive: true });
     if (!TEXT.has(extname(f))) { cpSync(join(SRC, f), out); continue; }
-    let text = readFileSync(join(SRC, f), 'utf8');
+    let text = f === 'improv.js' ? improv : readFileSync(join(SRC, f), 'utf8');
     if (f.endsWith('.html')) {
       if (v.public) text = text.replace(/[ \t]*<p class="note">\{\{t:install\.private\}\}<\/p>\n?/, '');  // the download needs no signing in
       text = place(fill(text, { ...v, ...fig, head: head(up), tail: f.startsWith('callback/') ? '' : tail(up), mark: markSvg(26), text: textScript(doc, used) }), words);
-      if (f === 'install/index.html' || f === 'callback/index.html') text = standalone(text, f);
+      if (f === 'install/index.html' || f === 'callback/index.html') text = standalone(text, f, improv);
     } else text = fill(text, v);
     // Keep stable paths for previously cached pages and direct downloads.
     writeFileSync(out, f.endsWith('.html') ? stamp(text, f, mark) : text);

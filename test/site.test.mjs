@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { clockCard } from '../dashboard/bundle.mjs';
 import { build, values } from '../site/build.mjs';
 import { KEYS, SCOPE, authorizeUrl, challenge, exchange, isClient, outcome, signInText, tokenBody, verifier } from '../site/src/spotify.js';
-import { packet, rpc, Reader, texts, TYPE, COMMAND, joinWifi } from '../site/src/improv.js';
+import { Link } from '../site/src/link.js';
 import { Panel } from '../site/src/panel.js';
 import { newer, statusRows } from '../site/src/status.js';
 import { check, parse, write, render, fill as fillText } from '../site/text.mjs';
@@ -59,7 +59,9 @@ it('the site builds for its address: a welcome page, the install page, the callb
     const png = readFileSync(join(dir, 'icons/icon-512.png')); assert.equal(png.readUInt32BE(16), 512); assert.equal(png.subarray(1, 4).toString(), 'PNG');
     const m = JSON.parse(readFileSync(join(dir, 'manifest.webmanifest'), 'utf8')); assert.equal(m.name, 'Now Playing'); for (const i of m.icons) assert.ok(r.files.includes(i.src), i.src);
     const words = JSON.parse(/<script>globalThis\.NP_TEXT=(.*?)<\/script>/s.exec(index)[1]);
-    assert.equal(words['wifi.err.join'][0].slice(0, 30), 'The panel could not join that ', 'the texts for the scripts are in the page');
+    assert.ok(words['wifi.done'] && index.includes('<improv-wifi-serial-launch-button id="wifi">'));
+    assert.ok(!index.includes('id="ssid"') && !index.includes('id="password"'));
+    assert.match(readFileSync(join(dir,'improv.js'),'utf8'),/improv-wifi-serial-provision-dialog/);
     assert.ok(cb.includes('globalThis.NP_TEXT') && JSON.parse(/<script>globalThis\.NP_TEXT=(.*?)<\/script>/s.exec(cb)[1])['cb.state'], 'and in the callback page');
     for (const [file, html] of [['app.js', index], ['settings.js', index]]) for (const m of readFileSync(join(dir, file), 'utf8').matchAll(/\$\('(\w+)'\)/g)) assert.ok(html.includes(`id="${m[1]}"`), `${file} wants #${m[1]}`);
     const page = readFileSync(join(dir, 'callback/page.js'), 'utf8'), app = readFileSync(join(dir, 'app.js'), 'utf8');
@@ -106,23 +108,32 @@ it('the Spotify sign-in: PKCE as Spotify wants it, the state checked, and the to
   assert.equal(signInText(N, 'R'), `${N}:R`); assert.deepEqual(Object.values(KEYS).sort(), ['np.spotify.client', 'np.spotify.signin', 'np.spotify.state', 'np.spotify.verifier']);
 });
 
-it("Improv's packets: Wi-Fi settings as ESPHome reads them, and answers found among the log's lines", () => {
-  const p = rpc(COMMAND.WIFI, 'Home', 'pass');
-  assert.deepEqual([...p], [73, 77, 80, 82, 79, 86, 1, 3, 12, 1, 10, 4, 72, 111, 109, 101, 4, 112, 97, 115, 115, (73 + 77 + 80 + 82 + 79 + 86 + 1 + 3 + 12 + 1 + 10 + 4 + 72 + 111 + 109 + 101 + 4 + 112 + 97 + 115 + 115) & 255, 10]);
-  const result = packet(TYPE.RESULT, [1, 21, 20, ...new TextEncoder().encode('http://192.168.1.50/')]), state = packet(TYPE.STATE, [3]);
-  const r = new Reader(), log = new TextEncoder().encode('[I][wifi]: connecting\r\nIMPROV junk\n'), all = [...log, ...state, ...log, ...result];
-  const got = []; for (let i = 0; i < all.length; i += 5) got.push(...r.push(all.slice(i, i + 5)));
-  assert.deepEqual(got.map(g => g.type), [TYPE.STATE, TYPE.RESULT]); assert.deepEqual(texts(got[1].data), ['http://192.168.1.50/']);
-  const bad = [...state]; bad[10]++; assert.deepEqual(new Reader().push(bad), []);
-  assert.throws(() => rpc(COMMAND.WIFI, 'x'.repeat(256), ''));
-});
-
-it('the panel joins the Wi-Fi through Improv, and a wrong password says so', async () => {
-  const fake = answer => { const fns = new Set(); return { onBytes: f => { fns.add(f); return () => fns.delete(f); }, writeBytes: async () => setTimeout(() => { for (const f of fns) for (const p of answer) f(p); }, 1) }; };
-  assert.equal(await joinWifi(fake([packet(TYPE.STATE, [3]), packet(TYPE.STATE, [4]), packet(TYPE.RESULT, [1, 9, 8, ...new TextEncoder().encode('http://x')])]), 'a', 'b'), 'http://x');
-  await assert.rejects(joinWifi(fake([packet(TYPE.ERROR, [3])]), 'a', 'b'), { key: 'wifi.err.join' });
-  await assert.rejects(joinWifi(fake([packet(TYPE.ERROR, [9])]), 'a', 'b'), { key: 'wifi.err.other' });
-  await assert.rejects(joinWifi(fake([]), 'a', 'b', { wait: 20 }), { key: 'wifi.err.timeout' });
+it('Improv gets the open USB port exclusively and the log resumes after closing or cancelling', async () => {
+  let controller;
+  const port = {
+    async open() { this.readable = new ReadableStream({start(c){controller=c}}); },
+    async close() {}, writable: new WritableStream(),
+  };
+  const link = new Link({ requestPort: async () => port });
+  await link.connect();
+  // Web Serial replaces a cancelled stream with a new readable stream.
+  for (const fail of [false,true]) {
+    const run = link.withPort(async p => {
+      assert.equal(p,port);
+      assert.equal(p.readable.locked,false);
+      await assert.rejects(link.write('status'),/unavailable/);
+      await p.open();
+      if (fail) throw new Error('cancel');
+      return 'ok';
+    });
+    if (fail) await assert.rejects(run,/cancel/);
+    else assert.equal(await run,'ok');
+    assert.ok(link.open && port.readable.locked);
+    const line = new Promise(resolve => link.onLine(resolve));
+    controller.enqueue(new TextEncoder().encode('log resumed\n'));
+    assert.equal(await line,'log resumed');
+  }
+  await link.disconnect();
 });
 
 it('NP1 over the cable: a reply is gathered by its number, and a refusal is an error', async () => {

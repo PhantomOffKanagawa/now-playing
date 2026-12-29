@@ -379,7 +379,7 @@ Pimoroni Cosmic Unicorn
 ### usb.unsupported
 > At the top when the browser cannot use USB serial ports.
 
-This browser cannot talk to the panel over USB. Installing works in every browser; Wi-Fi, the panel's status, settings and the log over the cable need Chrome or Edge on a computer. Without them the panel takes its Wi-Fi from a phone: see step 4.
+This browser cannot use USB serial. For USB setup, open this page in Chrome or Edge on a computer. You can also configure Wi-Fi from your phone in step 4.
 
 ## Setup / 1. Download
 
@@ -443,12 +443,12 @@ From this page, over the USB cable
 ### usb.note
 > Under the buttons of the USB card.
 
-Use Chrome or Edge on a computer. With Now Playing running, connect the USB cable and choose the Pico or Espressif serial port. You can use the same connection for Wi-Fi, settings and logs.
+With Now Playing running, choose **Set up Wi-Fi over USB** in a desktop browser that supports Web Serial. Select the Pico or Espressif port and follow the Improv dialog to join a 2.4 GHz network. Use **Panel status** to check the connection or send a Spotify sign-in.
 
 ### usb.connect
 > A button. Fits 32.
 
-Connect to the panel over USB
+Panel status
 
 ### usb.disconnect
 > A button. Fits 24.
@@ -551,68 +551,21 @@ Version {site} is available; the panel runs {panel}. Install it with steps 1 to 
 
 up to date
 
-### wifi.ssid
-> A field's label. Fits 30.
+### wifi.setup
 
-Name of your Wi-Fi (2.4 GHz)
-
-### wifi.password
-
-Password
-
-### wifi.send
-> A button. Fits 20.
-
-Send to the panel
-
-### wifi.empty
-
-Enter the name of the Wi-Fi first.
-
-### wifi.sending
-
-Sending…
-
-### wifi.ready
-
-The panel has it.
-
-### wifi.connecting
-
-The panel is joining your Wi-Fi…
+Set up Wi-Fi over USB
 
 ### wifi.done
-> {page} is the panel's address.
 
-The panel is on your Wi-Fi, at {page}. Home Assistant will offer to add it.
+Wi-Fi is connected.
 
-### wifi.donenoaddr
+### wifi.failed
 
-The panel is on your Wi-Fi. Home Assistant will offer to add it.
+The panel didn’t answer Improv. Check that Now Playing is running and try again.
 
-### wifi.err.invalid
+### wifi.secure
 
-The panel did not understand the request. Reload this page and try again.
-
-### wifi.err.unknown
-
-The panel does not know that request: is it running Now Playing?
-
-### wifi.err.join
-
-The panel could not join that network: check its name and password. It joins 2.4 GHz networks with WPA2.
-
-### wifi.err.other
-
-Something went wrong on the panel. Its log says more.
-
-### wifi.err.timeout
-
-No answer. Check that Now Playing is running and close any other tab using the USB port.
-
-### wifi.note
-
-The password goes to the panel and is not kept anywhere else.
+Open this page over HTTPS or localhost to connect.
 
 ### step.wifi.phone
 
@@ -878,7 +831,7 @@ Read them again
 
 ### set.first
 
-Connect in step 4 first, then open the settings.
+Choose Panel status in step 4 first, then open the settings.
 
 ### set.unsupported
 

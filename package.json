@@ -15,5 +15,9 @@
     "release": "node scripts/release.mjs",
     "site": "node site/build.mjs",
     "matrix-s3": "node scripts/esphome.mjs --matrix-s3"
+  },
+  "dependencies": {
+    "@improv-wifi/serial-sdk": "3.1.1",
+    "esbuild": "0.28.2"
   }
 }

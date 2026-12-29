@@ -75,7 +75,7 @@ jobs:
         run: rm -f private/update-key.pem
       - name: Test
         if: steps.read.outputs.wanted == 'true'
-        run: npm test
+        run: npm ci && npm test
       - name: Publish
         if: steps.read.outputs.wanted == 'true'
         env:

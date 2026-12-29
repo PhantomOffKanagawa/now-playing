@@ -19,6 +19,13 @@
     <label class="board-card"><input type="radio" name="board" value="cosmic_unicorn" checked><b>{{t:board.name}}</b><small>{{t:board.about}}</small></label>
     <label class="board-card"><input type="radio" name="board" value="matrix_portal_s3" id="matrix"><b>{{t:matrix.name}}</b><small>{{t:matrix.about}}</small></label>
   </div>
+  <script>
+    // Select the board before either download can appear, even while USB setup initializes.
+    const requestedBoard = new URLSearchParams(location.search).get('board');
+    for (const input of document.querySelectorAll('input[name="board"]')) {
+      if (input.value === requestedBoard) input.checked = true;
+    }
+  </script>
   <div class="matrix-only">
     <div class="step" data-n="01"><div>
       <h3>{{t:step.download.title}}</h3>
@@ -61,16 +68,15 @@
     {{fig.wifi}}
     <h4>{{t:step.wifi.usb}}</h4>
     <div class="usb" id="usb">
-      <div class="usb-row"><button type="button" class="btn" id="connect">{{t:usb.connect}}</button><button type="button" class="btn ghost" id="logopen">{{t:log.show}}</button></div>
+      <div class="usb-row">
+        <improv-wifi-serial-launch-button id="wifi">
+          <button type="button" slot="activate" class="btn">{{t:wifi.setup}}</button>
+          <span slot="unsupported"></span><span slot="not-allowed">{{t:wifi.secure}}</span>
+        </improv-wifi-serial-launch-button>
+        <button type="button" class="btn ghost" id="connect">{{t:usb.connect}}</button><button type="button" class="btn ghost" id="logopen">{{t:log.show}}</button></div>
       <p class="say" id="usbsay" role="status"></p>
       <dl class="status" id="status" hidden></dl>
-      <form class="wifi" id="wifi" autocomplete="off" hidden>
-        <label><span>{{t:wifi.ssid}}</span><input id="ssid" maxlength="32" autocomplete="off"></label>
-        <label><span>{{t:wifi.password}}</span><input id="password" type="password" maxlength="63" autocomplete="off"></label>
-        <div class="usb-row"><button class="btn" id="join">{{t:wifi.send}}</button></div>
-        <p class="say" id="wifisay" role="status"></p>
-        <p class="note">{{t:wifi.note}}</p>
-      </form>
+      <p class="say" id="wifisay" role="status"></p>
       <section class="log" id="log" hidden aria-label="{{ta:log.label}}"><div class="log-bar"><span class="log-state" id="logstate" role="status">{{t:log.idle}}</span><span class="log-tools"><button type="button" data-do="pause">{{t:log.pause}}</button><button type="button" data-do="clear">{{t:log.clear}}</button><button type="button" data-do="copy">{{t:log.copy}}</button><button type="button" data-do="save">{{t:log.save}}</button><button type="button" data-do="close">{{t:log.close}}</button></span></div><pre class="log-lines" id="loglines" tabindex="0"></pre></section>
       <p class="note">{{t:usb.note}}</p>
       <p class="note">{{t:log.never}} {{t:usb.linux}}</p>
