@@ -5,7 +5,7 @@ static uint8_t pixels[BYTES];
 // Mode 2 uses a player picture copied here by the card before each draw.
 extern "C" uint8_t *background() { return pixels; }
 extern "C" uint8_t *preview(int face, int layout, int backdrop, int color, int over, int h24,
-                            int hour, int minute, int second, int weekday, int day, int month, float elevation, float azimuth, int phase, int progress, int saturation) {
+                            int hour, int minute, int second, int weekday, int day, int month, float elevation, float azimuth, int phase, int progress, int saturation, int red, int green, int blue) {
   Scene scene;
   scene.time = {true,hour,minute,second,weekday,day,month,phase,elevation,azimuth};
   scene.layout = static_cast<ClockLayout>(layout);
@@ -38,5 +38,7 @@ extern "C" uint8_t *preview(int face, int layout, int backdrop, int color, int o
     static const uint8_t accent[] = {255,182,96};
     Screen::bar(pixels,.58f,accent);
   }
+  const auto gain = [](int n) -> uint8_t { return n >= 50 && n <= 100 ? n : 100; };
+  WhiteBalance{gain(red), gain(green), gain(blue)}.apply(pixels);
   return pixels;
 }

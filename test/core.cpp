@@ -16,7 +16,7 @@
 #include "stream.h"
 
 using namespace esphome::artpanel;
-namespace host { extern uint32_t now, down; extern uint8_t picture[32 * 32 * 3]; extern int shows; extern float bright; extern void (*begin)(); extern void (*turn)(); }
+namespace host { extern uint32_t now, down; extern uint8_t picture[esphome::artpanel::BYTES]; extern int shows; extern float bright; extern void (*begin)(); extern void (*turn)(); }
 
 static int failed = 0;
 #define CHECK(c) do { if (!(c)) { printf("%s:%d: %s\n", __FILE__, __LINE__, #c); failed = 1; } } while (0)
@@ -56,6 +56,12 @@ static void addresses() {
   // Music Assistant's image proxy: asked for 160 pixels as JPEG, also when it named another size.
   CHECK(coverAddress(ha, "http://192.168.1.20:8097/imageproxy/0123abcd?size=512&fmt=png") == "http://192.168.1.20:8097/imageproxy/0123abcd?size=160&fmt=jpeg");
   CHECK(coverAddress(ha, "http://ma:8097/imageproxy/0123abcd") == "http://ma:8097/imageproxy/0123abcd?size=160&fmt=jpeg");
+  CHECK(retryCover("the picture did not arrive in time"));
+  CHECK(retryCover("the picture stopped arriving"));
+  CHECK(retryCover("no answer"));
+  CHECK(retryCover("no memory for the window"));
+  CHECK(!retryCover("the server answered 404"));
+  CHECK(!retryCover("unsupported image"));
   CHECK(sameCover(ha + "/api/media_player_proxy/m?token=T1&cache=c1") == sameCover(ha + "/api/media_player_proxy/m?token=T2&cache=c1"));
   CHECK(sameCover(ha + "/api/media_player_proxy/m?token=T1&cache=c1") != sameCover(ha + "/api/media_player_proxy/m?token=T1&cache=c2"));
   CHECK(withParameter("http://a/b?x=1&size=3&y=2", "size", "160") == "http://a/b?x=1&size=160&y=2");
@@ -118,7 +124,34 @@ static void decoding() {
   { Frames f; const Decoded d = decodeFile("cover-640.jpg", f); CHECK(d.ok && d.kind == Kind::JPEG && d.width == 640 && d.scale == 8 && f.rgb.size() == 1); CHECK(d.memory < 48 * 1024); }
   { Frames f; const Decoded d = decodeFile("cover-300.jpg", f); CHECK(d.ok && d.scale == 4); }
   { Frames f; const Decoded d = decodeFile("cover-64.jpg", f); CHECK(d.ok && d.scale == 1); }
-  { Frames f; const Decoded d = decodeFile("progressive.jpg", f); CHECK(!d.ok && strlen(d.why) > 0); }
+  { Frames f; const Decoded d = decodeFile("progressive.jpg", f);
+    CHECK(d.ok && d.scale == 8 && f.rgb.size() == 1);
+    if (d.ok) {
+      bool varied = false;
+      for (int i = 3; i < BYTES; ++i) varied |= f.rgb[0][i] != f.rgb[0][i%3];
+      CHECK(varied);
+    }
+  }
+  // A 600-square progressive first scan with 2x2 factors for every component.
+  // One 1-bit DC code (zero difference) makes each block neutral gray.
+  for (int count : {1, 3}) {
+    std::vector<uint8_t> data = {255,216,255,219,0,67,0};
+    data.insert(data.end(),64,1);
+    data.insert(data.end(),{255,194,0,uint8_t(8+3*count),8,2,88,2,88,uint8_t(count)});
+    for (int k=1;k<=count;k++) data.insert(data.end(),{uint8_t(k),0x22,0});
+    data.insert(data.end(),{255,196,0,20,0,1});
+    data.insert(data.end(),16,0);
+    data.insert(data.end(),{255,218,0,uint8_t(6+2*count),uint8_t(count)});
+    for (int k=1;k<=count;k++) data.insert(data.end(),{uint8_t(k),0});
+    data.insert(data.end(),{0,0,0});
+    data.insert(data.end(),((count==1 ? 75*75 : 38*38*12)+7)/8,0);
+    Window win(data.data(),data.size()); Frames frames;
+    const auto result = decodePicture(win,Look{},keep,&frames);
+    CHECK(result.ok && result.width == 600 && result.scale == 8 && frames.rgb.size() == 1);
+    if (result.ok) CHECK(frames.rgb[0][0] > 110 && frames.rgb[0][BYTES-3] == frames.rgb[0][0]);
+    Window truncated(data.data(),data.size()-32);
+    CHECK(!decodePicture(truncated,Look{},keep,&frames).ok);
+  }
   { Frames f; Look l; l.fit = Fit::FIT; l.background[0] = l.background[1] = l.background[2] = 0; const Decoded d = decodeFile("alpha.png", f, l); CHECK(d.ok && d.kind == Kind::PNG && d.width == 120 && d.height == 80);
     if (d.ok) { const uint8_t *top = px(f.rgb[0], 16, 1); CHECK(top[0] + top[1] + top[2] == 0); }  // fit: 120x80 leaves bars above and below
     CHECK(d.memory < 80 * 1024); }
@@ -128,7 +161,7 @@ static void decoding() {
     if (f.rgb.size() == 3) { CHECK(px(f.rgb[0], 10, 10)[0] > 200 && px(f.rgb[0], 10, 10)[2] < 40); CHECK(px(f.rgb[1], 10, 10)[1] > 200); CHECK(px(f.rgb[2], 10, 10)[2] > 200); CHECK(f.ms[0] == 200); }
     CHECK(d.memory < 64 * 1024); }
   { Frames f; Look l; l.frames = 1; const Decoded d = decodeFile("three.gif", f, l); CHECK(d.ok && f.rgb.size() == 1); }  // a cover takes the first frame only
-  { Frames f; const Decoded d = decodeFile("interlaced.gif", f); CHECK(d.ok); if (d.ok) { CHECK(px(f.rgb[0], 4, 16)[0] > 200); CHECK(px(f.rgb[0], 27, 16)[0] < 40); } }
+  { Frames f; const Decoded d = decodeFile("interlaced.gif", f); CHECK(d.ok); if (d.ok) { CHECK(px(f.rgb[0], W / 8, H / 2)[0] > 200); CHECK(px(f.rgb[0], W - W / 8 - 1, H / 2)[0] < 40); } }
   // The panel's camera endpoint must round-trip the LED grid without moving rows or swapping colors.
   {
     uint8_t rgb[BYTES] = {}; rgb[0] = 255; rgb[BYTES-1] = 255;

@@ -49,6 +49,7 @@ inline int moonPhase(const char *name) {
 
 /** Everything the second core needs to draw a picture, decided by the first one (see decide()). Copied whole between the cores. */
 struct Scene {
+  WhiteBalance balance;
   Base base = Base::CLOCK;
   /** A clock face over the cover or the image, or none. */
   bool clockOver = false;

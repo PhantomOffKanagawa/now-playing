@@ -148,7 +148,7 @@ curl -o frame.png http://<panel>/api/frame.png                                  
 curl -o frame.bmp http://<panel>/api/frame.bmp                                     # what the LEDs show, 32x32 or 64x64
 ```
 
-Pictures: JPEG (baseline, not progressive), PNG (8 bits per channel, not interlaced) or GIF, at most 96 KB when sent, any size when fetched from
+Pictures: JPEG (baseline or a first-scan preview for supported progressive images), PNG (8 bits per channel, not interlaced) or GIF, at most 96 KB when sent, any size when fetched from
 an address. The whole description is [docs/openapi.json](docs/openapi.json), served by the panel at `/api/openapi.json`; `http://<panel>/image` is
 a page to send a picture from a phone.
 

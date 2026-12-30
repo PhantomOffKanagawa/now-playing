@@ -43,6 +43,19 @@ template<size_t N> using Pixels = uint8_t[N];
 #endif
 using FramePixels = Pixels<BYTES>;
 
+// Apply once to the final frame, leaving source pixels and fade buffers untouched.
+struct WhiteBalance {
+  uint8_t red = 100, green = 100, blue = 100;
+  void apply(uint8_t *rgb) const {
+    if (red == 100 && green == 100 && blue == 100) return;
+    for (int i = 0; i < BYTES; i += 3) {
+      rgb[i] = (rgb[i] * red + 50) / 100;
+      rgb[i+1] = (rgb[i+1] * green + 50) / 100;
+      rgb[i+2] = (rgb[i+2] * blue + 50) / 100;
+    }
+  }
+};
+
 /** Linear light in 12 bits (0..4095) for every 8-bit sRGB value, and the way back from 12 bits. Averaging and fading happen in
  *  linear light: averaging sRGB values directly makes every edge between a dark and a light area too dark. */
 struct Linear {
@@ -74,7 +87,7 @@ struct Tune {
   /** Contrast around the middle grey of linear light, 1 as it is. */
   float contrast = 1.f;
   /** White balance: how much of each color, 1 as it is. The Cosmic Unicorn's white is slightly blue. */
-  float red = 1.f, green = 1.f, blue = .92f;
+  float red = 1.f, green = 1.f, blue = W == 32 ? .92f : 1.f;
 };
 
 /** How a picture that is not square fills the LEDs. */

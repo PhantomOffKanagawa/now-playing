@@ -1,12 +1,13 @@
 // The board of board.h on a computer, for the tests: files in memory, a clock that the test moves, keys that the test presses, and the
 // last picture kept for looking at. The second core is not started: a test calls Panel::turn() itself.
 #include "board.h"
+#include "color.h"
 #include <cstring>
 #include <map>
 #include <string>
 #include <vector>
 namespace host {
-uint32_t now = 1000, down = 0; float lightLevel = .2f, bright = -1; uint8_t picture[32 * 32 * 3]; int shows = 0; bool started = false;
+uint32_t now = 1000, down = 0; float lightLevel = .2f, bright = -1; uint8_t picture[esphome::artpanel::BYTES]; int shows = 0; bool started = false;
 std::map<std::string, std::vector<uint8_t>> files;
 void (*begin)() = nullptr; void (*turn)() = nullptr;
 }  // namespace host

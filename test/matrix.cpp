@@ -21,6 +21,18 @@ int main() {
   scene.base = Base::COVER;
   screen.render(scene, 1000, out);
   assert(!memcmp(out, art, BYTES));
+  assert(Tune{}.blue == 1.f);
+  scene.balance.apply(out);
+  assert(!memcmp(out, art, BYTES));
+  scene.balance = {90, 95, 100};
+  scene.balance.apply(out);
+  for (int i = 0; i < BYTES; i += 3) {
+    assert(out[i] == (art[i]*90+50)/100);
+    assert(out[i+1] == (art[i+1]*95+50)/100);
+    assert(out[i+2] == art[i+2]);
+  }
+  screen.render(scene, 1001, out);
+  assert(!memcmp(out, art, BYTES));
   PanelJpeg camera;
   const size_t length = camera.encode(out, 3 * W);
   assert(length > 0 && length <= camera.CAPACITY);
