@@ -122,6 +122,7 @@ void Panel::turn() {
   // How bright: as set, except for a screen a key asked for, which shows on a dark panel too.
   const float set = level_; float light = set;
   if (left > 0) light = fmaxf(set, .5f); else if (screen && (set > 0 || show_.byKey)) light = show_.words() ? show_.light(began) : fmaxf(set, .5f);
+  scene.balance.apply(out);
   // The local snapshot must never include a setup password, a QR code or the scrolling setup hint.
   if (light <= 0 || screen || scene.noWifi) memset(shown_, 0, BYTES);
   else memcpy(shown_, out, BYTES);

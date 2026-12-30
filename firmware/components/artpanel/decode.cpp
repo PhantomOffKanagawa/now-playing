@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <new>
 #include "JPEGDEC.h"
+#include "progressive.h"
 #include "PNGdec.h"
 
 // Memory for the decoders comes from malloc, not from `new (std::nothrow)`: this toolchain is built without exceptions, and there
@@ -17,7 +18,9 @@ template <class T> static void gone(T *p) { if (p) { p->~T(); free(p); } }
 static uint8_t *bytes(size_t n) { return (uint8_t *) esphome::artpanel::pixelMemory(n); }
 // The JPEG decoder is static (about 18 KB): a block of that size was often not to be had from the heap after a connection's 16 KB buffer
 // had come and gone, with small things settled around the hole it left. Everything else a decode takes comes in blocks of 12 KB or less.
+#ifndef ESP_PLATFORM
 static JPEGDEC jpegDecoder;
+#endif
 
 namespace esphome {
 namespace artpanel {
@@ -54,7 +57,22 @@ int jpegDraw(JPEGDRAW *d) {
 }
 
 bool decodeJpeg(Window &window, Work &w) {
+  ProgressivePreview preview(window);
+  if (preview.progressive()) {
+    const bool ok = preview.decode(w.shrink, w.look->fit, tick);
+    w.out->width = preview.width; w.out->height = preview.height; w.out->scale = 8;
+    if (!ok && window.failed()) snprintf(w.out->why, sizeof w.out->why, "the picture stopped arriving");
+    else if (!ok) snprintf(w.out->why, sizeof w.out->why, "JPEG %dx%d %02x/%02x scan %d at %d, blocks %d, end %02x",
+                           preview.width, preview.height, preview.marker, preview.sampling, preview.components, preview.position(), preview.units, preview.terminator);
+    return ok;
+  }
+#ifdef ESP_PLATFORM
+  // Preserve internal RAM for Wi-Fi and TLS. The S3 has a separate PSRAM heap.
+  JPEGDEC *jpeg = fresh<JPEGDEC>();
+  if (!jpeg) { snprintf(w.out->why, sizeof w.out->why, "no memory for JPEG"); return false; }
+#else
   JPEGDEC *jpeg = &jpegDecoder;
+#endif
   bool ok = false;
   if (!jpeg->open(&window, (int) window.size(), jpegClose, jpegRead, jpegSeek, jpegDraw)) snprintf(w.out->why, sizeof w.out->why, "not a JPEG it can read (error %d)", jpeg->getLastError());
   else {
@@ -72,6 +90,9 @@ bool decodeJpeg(Window &window, Work &w) {
     }
     jpeg->close();
   }
+#ifdef ESP_PLATFORM
+  gone(jpeg);
+#endif
   return ok;
 }
 

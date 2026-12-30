@@ -13,7 +13,7 @@ await p.evaluate(async()=>{
 await customElements.whenDefined('now-playing-clock');
 const c=document.querySelector('now-playing-clock'); c.setConfig({prefix:'now_playing_example'});
 window.actions=[]; const states={};
-for (const [k,v] of Object.entries({idle:'miami',cover:'large',layout:'original',coverLayout:'original',color:'from the cover',backdrop:'plate',hours:'on',always:'off',progress:'on',auto:'off',fade:'800.0',saturation:'145.0',words:'on',fit:'crop',paused:'cover',idleMode:'clock',night:'10',minimum:'8'}))states[c.entityId(k)]={state:v};
+for (const [k,v] of Object.entries({idle:'miami',cover:'large',layout:'original',coverLayout:'original',color:'from the cover',backdrop:'plate',hours:'on',always:'off',progress:'on',auto:'off',fade:'800.0',saturation:'145.0',redGain:'100.0',greenGain:'100',blueGain:'100',words:'on',fit:'crop',paused:'cover',idleMode:'clock',night:'10',nightMode:'off',nightAction:'dim',nightStart:'22:00:00',nightEnd:'07:00:00',nightLight:'3.0',minimum:'8'}))states[c.entityId(k)]={state:v};
 states[c.entityId('brightness')]={state:'on',attributes:{brightness:76}};
 for(const [k,v] of Object.entries({track_title:'Sunlight',track_album:'Clouds',track_artist:'Test',track_duration:'200',track_progress:'60',playback_state:'playing'}))states['sensor.now_playing_example_'+k]={state:v};
 c.hass={config:{time_zone:'America/Chicago'},states,callService:async(d,s,a)=>window.actions.push([d,s,a])};
@@ -54,6 +54,39 @@ for (const [board,side] of [['MatrixPortal S3',64],['Cosmic Unicorn',32]]) {
     return c.w && c.side===side && c.root.querySelector('.stage small').textContent.includes(side+'×'+side);
   },side);
   assert.equal(await p.locator('[data-key="auto"]').count(),side===32?1:0);
+  await p.click('.display>summary');
+  await p.click('.schedule>summary');
+  const key=k=>p.locator('[data-key="'+k+'"]');
+  assert(!await key('nightStart').isVisible());
+  assert.equal(await key('nightMode').locator('option:enabled').count(),side===32?4:2);
+  await key('nightMode').selectOption('by the clock');
+  assert.equal(await key('nightStart').inputValue(),'22:00');
+  assert.equal(await key('nightEnd').inputValue(),'07:00');
+  assert.match(await p.locator('.schedule summary small').textContent(),/22:00–07:00/);
+  assert(await key('night').isVisible());
+  await key('nightAction').selectOption('dark');
+  assert(!await key('night').isVisible());
+  await key('nightStart').fill('23:15');
+  await key('nightEnd').fill('06:45');
+  await p.click('[data-apply]');
+  assert.deepEqual(await p.evaluate(()=>actions),[
+    ['select','select_option',{entity_id:'select.now_playing_example_at_night',option:'dark'}],
+    ['time','set_value',{entity_id:'time.now_playing_example_night_begins',time:'23:15:00'}],
+    ['time','set_value',{entity_id:'time.now_playing_example_night_ends',time:'06:45:00'}],
+    ['select','select_option',{entity_id:'select.now_playing_example_night_mode',option:'by the clock'}]
+  ]);
+  await p.evaluate(()=>{window.actions=[]});
+  await key('nightEnd').fill('23:15');
+  assert.match(await p.locator('.schedule .hint').textContent(),/different times/);
+  if(side===32){
+    await key('nightMode').selectOption('both');
+    assert(await key('nightLight').isVisible());
+    await key('nightMode').selectOption("by the room's light");
+    assert(!await key('nightStart').isVisible());
+  }
+  await p.click('[data-reset]');
+  await p.click('.schedule>summary');
+  await p.click('.display>summary');
 }
 assert.equal(await p.locator('time').textContent(),'2:00 / 3:20');
 assert.equal(await p.locator('.tile').count(),18);
@@ -73,8 +106,12 @@ await p.locator('[data-key=saturation]').press('ArrowRight');
 assert.deepEqual(await p.evaluate(()=>document.querySelector('now-playing-clock').draft),{progress:'off',brightness:'31',saturation:'150'});
 assert.equal(await p.locator('.art summary small').textContent(),'Crop · 150% saturation');
 await p.click('[data-reset]');
+await p.click('.balance>summary');
+await p.locator('[data-key=redGain]').press('ArrowLeft');
+assert.equal(await p.locator('.balance summary small').textContent(),'99% · 100% · 100%');
+await p.click('[data-reset]');
 await p.setViewportSize({width:320,height:750});
-for(const group of ['clock','light','playback','art']){
+for(const group of ['clock','light','playback','balance','schedule','art']){
   await p.click('.'+group+'>summary');
   assert(await p.locator('.group.'+group).evaluate(el=>el.open&&el.scrollWidth<=el.clientWidth+1));
 }

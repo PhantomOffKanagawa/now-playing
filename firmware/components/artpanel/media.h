@@ -121,6 +121,12 @@ inline std::string coverAddress(const std::string &base, const std::string &pict
   return at;
 }
 
+// Temporary failures can resolve while the player keeps the same cover URL.
+inline bool retryCover(const char *why) {
+  return strstr(why, "memory") || !strcmp(why, "no answer") ||
+         !strcmp(why, "the picture did not arrive in time") || !strcmp(why, "the picture stopped arriving");
+}
+
 /** An address without what changes when nothing else does (Home Assistant's token), to tell whether the cover is another one. */
 inline std::string sameCover(const std::string &address) {
   const size_t q = address.find('?'); if (q == std::string::npos) return address;

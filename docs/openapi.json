@@ -25,7 +25,7 @@
     },
     "/api/image": {
       "post": {
-        "summary": "Show a picture: JPEG (not progressive), PNG (8 bits, not interlaced) or GIF (animated for the idle picture)",
+        "summary": "Show a picture: JPEG (baseline or supported progressive thumbnail), PNG (8 bits, not interlaced) or GIF (animated for the idle picture)",
         "description": "The picture is the body of the request, as it is or as one file of a form (multipart/form-data). At most 96 KB.",
         "parameters": [
           {

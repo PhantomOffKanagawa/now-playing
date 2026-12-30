@@ -37,7 +37,13 @@ Firmware 0.5.0 provides a **Panel** camera through ESPHome. The card looks for a
 
 For older firmware, add the Generic Camera integration with `http://<panel-address>/api/frame.png` as the still image URL. Keep Local API enabled on the panel and set `camera` to the new entity ID. The card loads the snapshot through Home Assistant approximately every four seconds while visible. Tap the image to open the camera. The firmware sends a black frame for setup screens and when the LEDs are off. The snapshot represents pixel colors before global LED brightness is applied.
 
-Track title, artist, album, playback state, duration and progress come from the panel's ESPHome sensors. The sample cover below the snapshot previews unsaved changes. Brightness zero turns the panel off. Color saturation changes the cover preview and the cover fetched by the panel after Apply.
+Track title, artist, album, playback state, duration and progress come from the panel's ESPHome sensors. The sample cover below the snapshot previews unsaved changes. Brightness zero turns the panel off. Under **Display settings → White balance**, each channel ranges from 50% to 100%. For a warm panel, start with red at 95%, green at 98% and blue at 100%. Choose Apply to save. All three at 100% clears the adjustment. This affects clocks, artwork and the panel camera. The controls stay hidden on older firmware.
+
+Under **Display settings → Night mode**, choose **Schedule**, set the start and end in panel local time, then choose **Dim**, **Clock**, or **Dark**. Dim caps the brightness at the percentage you select. A schedule such as 22:00–07:00 runs overnight. Equal times disable the scheduled interval. Select **Apply to panel** to save.
+
+Cosmic Unicorn also offers **Room light** and **Schedule or room light**. In the combined mode either trigger starts night mode. MatrixPortal S3 supports the schedule only.
+
+Color saturation changes the cover preview and the cover fetched by the panel after Apply.
 
 The Classic tile groups the original large, stacked, bar and corner designs. Both tabs retain their own layout and gallery position. Arrows select adjacent faces, wrapping between Classic and Daylight.
 

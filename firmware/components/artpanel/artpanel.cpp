@@ -134,6 +134,7 @@ void ArtPanel::decide_scene() {
     scene.layout = layoutOf(kept_text("layout").c_str()); scene.overFace = scene.face;
     scene.progressEnabled = false; scene.progress = -1;
   }
+  scene.balance = {(uint8_t) kept("red-gain"), (uint8_t) kept("green-gain"), (uint8_t) kept("blue-gain")};
   scene.hours24 = kept("hours24") > 0; scene.fade = (uint16_t) kept("fade");
   static const struct { const char *name; uint8_t c[3]; } COLORS[] = {{"white", {255, 255, 255}}, {"warm white", {255, 196, 140}}, {"red", {255, 40, 30}}, {"orange", {255, 130, 20}}, {"yellow", {255, 220, 40}}, {"green", {60, 230, 90}}, {"blue", {60, 120, 255}}, {"purple", {190, 80, 255}}};
   const std::string color = kept_text("clock-color"); const uint8_t *c = accent_; bool found = false;
@@ -155,7 +156,7 @@ void ArtPanel::follow_cover() {
   if (!media.active() || !fetch_) return;
   const std::string address = coverAddress(home_assistant_base(), media.value[PICTURE]), key = sameCover(address);
   if (key == coverKey_) { coverStale_ = false; return; }  // the same cover as before the stop: it stays
-  if (key == coverFailed_ && (int32_t) (millis() - coverRetryAt_) < 0) return;  // failed for memory a moment ago: again after a while
+  if (key == coverFailed_ && (int32_t) (millis() - coverRetryAt_) < 0) return;  // temporary failure a moment ago: again after a while
   coverKey_ = key; coverFailed_.clear();
   if (coverStale_) { coverStale_ = false; haveCover_ = false; decideAt_ = 0; }  // another cover than the last playing's: the clock stays until it arrives, instead of a crossfade from the old one
   if (address.empty()) {
@@ -303,8 +304,7 @@ void ArtPanel::fetched(Target target, const Decoded &d, const char *from, long b
   lastPicture_ = text; if (d.ok) ESP_LOGI(TAG, "%s (from %.60s)", text, from); else ESP_LOGW(TAG, "%s (from %.60s)", text, from);
   if (!d.ok && target == COVER) {
     haveCover_ = false; decideAt_ = 0;
-    // Short of memory: the panel was busy with something else at the time, and the cover gets another try after a while.
-    if (strstr(d.why, "memory")) { coverFailed_ = coverKey_; coverKey_.clear(); coverRetryAt_ = millis() + 15000; }
+    if (retryCover(d.why)) { coverFailed_ = coverKey_; coverKey_.clear(); coverRetryAt_ = millis() + 15000; }
   }
 }
 

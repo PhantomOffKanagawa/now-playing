@@ -22,6 +22,7 @@ inline constexpr Setting SETTINGS[] = {
   {"face", true}, {"layout", true}, {"over-layout", true}, {"over-face", true}, {"clock-backdrop", true}, {"clock-always", false, 0, 0, 1}, {"hours24", false, 1, 0, 1}, {"clock-color", true},
   {"idle", true}, {"paused", true}, {"words", false, 1, 0, 1}, {"progress", false, 0, 0, 1}, {"fade", false, 800, 0, 5000},
   {"night", true}, {"night-from", false, 1320, 0, 1439}, {"night-to", false, 420, 0, 1439}, {"night-does", true}, {"night-brightness", false, 10, 1, 100}, {"night-light", false, 3, 0, 100},
+  {"red-gain", false, 100, 50, 100}, {"green-gain", false, 100, 50, 100}, {"blue-gain", false, 100, 50, 100},
   {"saturation", false, 120, 50, 200}, {"fit", true}, {"keys-control", false, 1, 0, 1}, {"local-api", false, 1, 0, 1}, {"pushed-for", false, 30, 0, 86400},
   {"updates", true},  // where newer versions are announced: the address of a manifest, empty for nowhere
   {"joined", false, 0, 0, 1},  // 1 once the panel has been on Wi-Fi under this firmware (panel.cpp, work)

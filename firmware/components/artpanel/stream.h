@@ -58,6 +58,7 @@ class Window {
   /** How long the file is, as the server said; a large number when it did not. */
   long size() const { return total_ > 0 ? total_ : 1L << 26; }
   bool failed() const { return failed_; }
+  int bufferCapacity() const { return room_; }
   bool full() const { return length_ >= room_; }
   bool ended() const { return ended_; }
   /** How many bytes came from the feed while a decoder waited (not by prefill): what the panel waited for. */

@@ -13,8 +13,9 @@ const part = join(root, 'firmware/components/artpanel'), lib = join(root, '.tool
 const yaml = readFileSync(join(root, 'firmware/panel.yaml'), 'utf8');
 let dir, program, none = '';
 /** Compiles test/core.cpp with the firmware's files and bitbank's decoders (scripts/sources.mjs). */
-function compileCore(to) {
-  const objects = [], cc = (compiler, file, flags) => { const o = join(to, file.split('/').pop() + '.o'); execFileSync(compiler, [...flags, '-c', file, '-o', o], { stdio: 'pipe' }); objects.push(o); };
+function compileCore(to, matrix = false) {
+  const extra = matrix ? ['-DARTPANEL_SIDE=64'] : [];
+  const objects = [], cc = (compiler, file, flags) => { const o = join(to, file.split('/').pop() + '.o'); execFileSync(compiler, [...extra, ...flags, '-c', file, '-o', o], { stdio: 'pipe' }); objects.push(o); };
   for (const s of compileCoreSources()) cc(s.compiler, s.file, s.flags);
   for (const f of [join(part, 'panel.cpp'), join(root, 'test/host_board.cpp'), join(root, 'test/core.cpp')]) cc('g++', f, [...compileCoreSources.flags, '-Wall', '-Wextra', '-Werror', '-Wno-misleading-indentation']);  // as the firmware is built (__init__.py)
   const out = join(to, 'core'); execFileSync('g++', ['-o', out, ...objects], { stdio: 'pipe' }); return out;
@@ -113,4 +114,10 @@ it('MatrixPortal S3 renders every face and layout over native 64×64 artwork and
   const out = join(dir, 'matrix');
   execFileSync('g++', ['-std=c++17', '-DARTPANEL_SIDE=64', '-I', part, join(root, 'test/matrix.cpp'), '-o', out]);
   execFileSync(out);
+});
+
+it('MatrixPortal decodes progressive JPEG thumbnails and baseline covers', t => {
+  if (none) return t.skip(none);
+  const executable = compileCore(mkdtempSync(join(dir,'s3-')), true);
+  execFileSync(executable, ['decode',join(root,'test/fixtures')]);
 });

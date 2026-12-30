@@ -19,7 +19,10 @@ const backdrops = ['plate','dark plate','outline','shadow','none'];
 const colors = {'from the cover':0xffffff,white:0xffffff,'warm white':0xffc48c,red:0xff281e,orange:0xff8214,yellow:0xffdc28,green:0x3ce65a,blue:0x3c78ff,purple:0xbe50ff};
 const names = {background:'clock_background_player',idle:'clock_face',cover:'clock_face_over_the_cover',layout:'clock_layout',coverLayout:'clock_layout_over_the_cover',color:'clock_color',backdrop:'clock_backdrop',hours:'24_hour_clock',always:'clock_over_the_cover',
   progress:'progress_bar',words:'title_and_artist',auto:'auto_brightness',idleMode:'when_nothing_plays',
-  paused:'when_paused',fit:'cover_fit',fade:'crossfade',saturation:'color_saturation',brightness:'panel',minimum:'least_brightness',night:'night_brightness'};
+  paused:'when_paused',fit:'cover_fit',fade:'crossfade',saturation:'color_saturation',redGain:'red_gain',greenGain:'green_gain',blueGain:'blue_gain',brightness:'panel',minimum:'least_brightness',night:'night_brightness',
+  nightMode:'night_mode',nightAction:'at_night',nightStart:'night_begins',nightEnd:'night_ends',nightLight:'night_below_room_light'};
+const nightTimes=['nightStart','nightEnd'];
+const nightModes={off:'Off','by the clock':'Schedule',"by the room's light":'Room light',both:'Schedule or room light'};
 const keys = Object.keys(names);
 const title = s => s[0].toUpperCase()+s.slice(1);
 const instantiate = source => WebAssembly.instantiate(Uint8Array.from(atob(source), c=>c.charCodeAt(0)),
@@ -94,6 +97,8 @@ footer{padding:13px 16px 10px}.apply{flex:1;min-height:42px}.apply:not(:disabled
 .group input[role=switch]:checked{background:var(--accent)}
 .group input[role=switch]:checked::before{transform:translateX(16px)}
 .group select{max-width:55%;min-width:0}
+.group input[type=time]{width:auto;max-width:60%;min-width:0;height:36px;padding:0 8px;border:none;border-radius:10px;font:inherit;background:var(--wash);color:inherit}
+.schedule .hint{font-size:12px;color:var(--muted);margin:3px 4px 8px}
 .playerControls{overflow-wrap:anywhere}
 .playerControls summary{margin-bottom:6px}
 .playerControls small,.playerControls p{display:block;color:color-mix(in srgb,var(--text) 35%,var(--muted))}
@@ -174,6 +179,7 @@ class PanelClock extends HTMLElement {
     });
     this.root.addEventListener('change',e=>{
       const k=e.target.dataset.key;
+      if(nightTimes.includes(k)&&!e.target.value){e.target.value=this.values[k];return;}
       if(k) this.edit(k,e.target.type==='checkbox'?(e.target.checked?'on':'off'):e.target.value);
     });
     this.useRenderer(32);
@@ -224,9 +230,10 @@ class PanelClock extends HTMLElement {
     if(field)field.value='';
   }
   entityId(k){
+    if(nightTimes.includes(k))return 'time.'+this.entityPrefix+'_'+names[k];
     if(k==='background')return 'text.'+this.entityPrefix+'_'+names[k];
     if(k==='brightness')return 'light.'+this.entityPrefix+'_panel';
-    return (['hours','always','progress','words','auto'].includes(k)?'switch.':['fade','saturation','minimum','night'].includes(k)?'number.':'select.')+this.entityPrefix+'_'+names[k]}
+    return (['hours','always','progress','words','auto'].includes(k)?'switch.':['fade','saturation','minimum','night','nightLight','redGain','greenGain','blueGain'].includes(k)?'number.':'select.')+this.entityPrefix+'_'+names[k]}
   set hass(h){
     this.h=h;
     if(!this.entityPrefix) return;
@@ -241,7 +248,8 @@ class PanelClock extends HTMLElement {
       if(this.state) this.draw();
     }
     const state=Object.fromEntries(keys.map(k=>[k,h.states[this.entityId(k)]?.state]));
-    for(const k of ['fade','saturation','minimum','night'])if(Number.isFinite(Number(state[k])))state[k]=String(Number(state[k]));
+    for(const k of ['fade','saturation','minimum','night','nightLight','redGain','greenGain','blueGain'])if(Number.isFinite(Number(state[k])))state[k]=String(Number(state[k]));
+    for(const k of nightTimes)state[k]=/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(state[k])?state[k].slice(0,5):undefined;
     const light=h.states[this.entityId('brightness')];
     if(light?.state==='on')state.brightness=String(Math.max(1,Math.round(100*light.attributes.brightness/255)));
     else if(light?.state==='off')state.brightness='0';
@@ -292,7 +300,9 @@ class PanelClock extends HTMLElement {
     if(d.apply)this.apply();
   }
   async apply(){
+    // Configure times and behavior before enabling a new trigger.
     const changes=Object.entries(this.draft);
+    if(this.draft.nightMode&&this.draft.nightMode!=='off')changes.sort(([a],[b])=>Number(a==='nightMode')-Number(b==='nightMode'));
     this.busy=true;this.render();
     let failed=false;
     try{
@@ -303,6 +313,7 @@ class PanelClock extends HTMLElement {
           else await this.h.callService('light','turn_off',{entity_id});
         }else if(entity_id.startsWith('switch.'))await this.h.callService('switch','turn_'+v,{entity_id});
         else if(entity_id.startsWith('text.'))await this.h.callService('text','set_value',{entity_id,value:v});
+        else if(nightTimes.includes(k))await this.h.callService('time','set_value',{entity_id,time:v+':00'});
         else if(entity_id.startsWith('number.'))await this.h.callService('number','set_value',{entity_id,value:Number(v)});
         else await this.h.callService('select','select_option',{entity_id,option:v});
       }
@@ -344,10 +355,23 @@ class PanelClock extends HTMLElement {
     find('h3').textContent=title(face);
     find('.main').setAttribute('aria-label',title(face)+' preview');
     find('.scope').textContent='Only changes the '+this.tab+' layout.';
+    const scheduled=['by the clock','both'].includes(v.nightMode);
+    const byLight=this.side===32&&["by the room's light",'both'].includes(v.nightMode);
+    const enabled=scheduled||byLight;
+    const timesReady=scheduled&&v.nightStart&&v.nightEnd;
+    const scheduleLabel=timesReady?(v.nightStart===v.nightEnd?'Matching times disable the schedule':v.nightStart+'–'+v.nightEnd):scheduled?'Times unavailable':'';
     for(const input of this.root.querySelectorAll('[data-key]')){
       const k=input.dataset.key, value=v[k];
       const missing=value==null||value==='unknown'||value==='unavailable';
-      input.closest('label').hidden=missing;
+      const inactive=(nightTimes.includes(k)&&!scheduled)||(k==='nightLight'&&!byLight)||
+        (k==='nightAction'&&!enabled)||(k==='night'&&v.nightMode!=null&&(!enabled||v.nightAction!=='dim'));
+      input.closest('label').hidden=missing||inactive;
+      if(k==='nightMode'&&this.side===64){
+        for(const option of input.options)if(!['off','by the clock'].includes(option.value)){
+          option.disabled=true;option.hidden=option.value!==value;
+          option.textContent=option.value==='both'?'Schedule':'Room light unavailable';
+        }
+      }
       input.disabled=this.busy||missing;
       if(missing)continue;
       if(input.type==='checkbox')input.checked=value==='on';
@@ -356,10 +380,18 @@ class PanelClock extends HTMLElement {
     }
     find('.backgroundHint').hidden=true;
     this.backgroundOptions();
+    const hint=find('.schedule .hint');
+    hint.textContent=scheduled?(!timesReady?'Check the Night begins and Night ends entities.':
+      v.nightStart===v.nightEnd?'Choose different times to enable the schedule.':
+      'Panel local time'+(v.nightStart>v.nightEnd?' · Ends tomorrow':'')+(byLight?' · Either trigger starts night mode':'')):'';
+    hint.hidden=!hint.textContent;
     const summaries={
+      schedule:[scheduleLabel,byLight&&(Number.isFinite(+v.nightLight)?'Below '+v.nightLight+'%':'Room light'),
+        enabled&&['dim','clock','dark'].includes(v.nightAction)?title(v.nightAction)+(v.nightAction==='dim'&&Number.isFinite(+v.night)?' '+v.night+'%':''):v.nightMode==='off'?'Off':''],
       light:[this.side===32&&v.auto==='on'?'Automatic':'',v.brightness==='0'?'Off':Number.isFinite(+v.brightness)&&v.brightness+'%'],
       clock:[v.hours==='on'?'24-hour':'12-hour',v.always==='on'?'Shown during playback':''],
       playback:[v.progress==='on'?'Progress bar':'',v.words==='on'?'Title and artist':''],
+      balance:['redGain','greenGain','blueGain'].map(k=>Number.isFinite(+v[k])&&v[k]+'%'),
       art:[['crop','fit','stretch'].includes(v.fit)&&title(v.fit),Number.isFinite(+v.saturation)&&v.saturation+'% saturation']
     };
     for(const [name,parts] of Object.entries(summaries)){
@@ -626,7 +658,16 @@ class PanelClock extends HTMLElement {
           <summary class="setting"><ha-icon icon="mdi:brightness-6"></ha-icon><span>Brightness<small></small></span><ha-icon icon="mdi:chevron-right"></ha-icon></summary>
           ${range('brightness','Brightness',0,100,1)}
           ${this.side===32?toggle('auto','Auto brightness')+range('minimum','Minimum',1,100,1):''}
-          ${range('night','At night',1,100,1)}
+        </details>
+        <details name="display" class="group schedule">
+          <summary class="setting"><ha-icon icon="mdi:weather-night"></ha-icon><span>Night mode<small></small></span><ha-icon icon="mdi:chevron-right"></ha-icon></summary>
+          <label class="row">Trigger<select data-key="nightMode">${Object.entries(nightModes).map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label>
+          <label class="row">Starts<input type="time" data-key="nightStart" required></label>
+          <label class="row">Ends<input type="time" data-key="nightEnd" required></label>
+          <div class="hint"></div>
+          ${this.side===32?range('nightLight','Below',0,100,1):''}
+          ${select('nightAction','At night',['dim','clock','dark'])}
+          ${range('night','Brightness',1,100,1)}
         </details>
         <details name="display" class="group clock">
           <summary class="setting"><ha-icon icon="mdi:clock-outline"></ha-icon><span>Clock<small></small></span><ha-icon icon="mdi:chevron-right"></ha-icon></summary>
@@ -645,6 +686,12 @@ class PanelClock extends HTMLElement {
           ${toggle('words','Title and artist')}
           ${select('paused','When paused',['cover with clock','cover','dim cover','clock'])}
           ${select('idleMode','When idle',['clock','picture','last cover','dark'])}
+        </details>
+        <details name="display" class="group balance">
+          <summary class="setting"><ha-icon icon="mdi:white-balance-sunny"></ha-icon><span>White balance<small></small></span><ha-icon icon="mdi:chevron-right"></ha-icon></summary>
+          ${range('redGain','Red',50,100,1)}
+          ${range('greenGain','Green',50,100,1)}
+          ${range('blueGain','Blue',50,100,1)}
         </details>
         <details name="display" class="group art">
           <summary class="setting"><ha-icon icon="mdi:image-outline"></ha-icon><span>Cover art<small></small></span><ha-icon icon="mdi:chevron-right"></ha-icon></summary>
@@ -736,7 +783,8 @@ class PanelClock extends HTMLElement {
     const paint=(canvas,f,mode)=>{
       if(art)new Uint8Array(this.w.memory.buffer,this.w.background(),side*side*3).set(art);
       const ptr=this.w.preview(faces.indexOf(f),layouts.indexOf(mode),backdrops.indexOf(v.backdrop),
-        cover&&v.color==='from the cover'?0xffb660:colors[v.color],art?2:+cover,+(v.hours==='on'),parts.hour,parts.minute,parts.second,weekday,parts.day,parts.month,...this.sky,+(cover&&v.progress==='on'),Number(v.saturation)||120);
+        cover&&v.color==='from the cover'?0xffb660:colors[v.color],art?2:+cover,+(v.hours==='on'),parts.hour,parts.minute,parts.second,weekday,parts.day,parts.month,...this.sky,+(cover&&v.progress==='on'),Number(v.saturation)||120,
+        Number(v.redGain)||100,Number(v.greenGain)||100,Number(v.blueGain)||100);
       const pixels=new Uint8Array(this.w.memory.buffer,ptr,side*side*3),ctx=canvas.getContext('2d'),step=canvas.width/side;
       ctx.fillStyle='#0b0913';ctx.fillRect(0,0,canvas.width,canvas.height);
       for(let i=0;i<side*side;i++){

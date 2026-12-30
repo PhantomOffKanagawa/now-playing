@@ -1,6 +1,6 @@
 {
   "name": "now-playing",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Album art and clocks for Cosmic Unicorn and MatrixPortal S3 with Home Assistant and Spotify",
   "private": true,
   "type": "module",
